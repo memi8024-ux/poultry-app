@@ -135,6 +135,12 @@ a{color:var(--accent)}
 .gate-card h1{font-family:var(--f-display);color:var(--accent);margin:0;font-size:1.6rem}
 .gbtn{background:#fff;color:#1f1f1f;border:1px solid #c7c7c7;border-radius:999px;padding:11px 20px;font:600 1rem var(--f-body);display:inline-flex;gap:10px;align-items:center;cursor:pointer;min-height:48px}
 .gbtn svg{width:20px;height:20px}
+.gate-card .or{display:flex;align-items:center;gap:10px;width:100%;color:var(--muted);font-size:.85rem}
+.gate-card .or::before,.gate-card .or::after{content:"";flex:1;height:1px;background:var(--line)}
+.gate-card form{width:100%;display:flex;flex-direction:column;gap:10px;text-align:right}
+.gate-card .gbtn{width:100%;justify-content:center}
+.gate-card .row-actions{justify-content:center}
+#gate-msg{margin:0}
 .mrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-top:1px solid var(--line)}
 .mrow:first-child{border-top:0}
 .mrow .em{direction:ltr;font-weight:600;overflow-wrap:anywhere}
@@ -148,7 +154,19 @@ a{color:var(--accent)}
     <h1>مبيعات الدواجن</h1>
     <p class="sub">مزرعة أبو خلفان خميس القبيسي</p>
     <p id="gate-msg">جارٍ التحميل...</p>
-    <button id="gate-in" class="gbtn" type="button" hidden><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>الدخول بحساب Google</button>
+    <div id="gate-login" class="panel" style="width:100%;gap:10px" hidden>
+    <button id="gate-in" class="gbtn" type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>الدخول بحساب Google</button>
+    <button id="gate-ms" class="gbtn" type="button" hidden><svg viewBox="0 0 23 23" aria-hidden="true"><path fill="#f25022" d="M1 1h10v10H1z"/><path fill="#7fba00" d="M12 1h10v10H12z"/><path fill="#00a4ef" d="M1 12h10v10H1z"/><path fill="#ffb900" d="M12 12h10v10H12z"/></svg>الدخول بحساب Microsoft</button>
+    <div class="or">أو بالإيميل والباسورد</div>
+    <form id="gate-form" autocomplete="on">
+      <input type="email" id="gate-email" placeholder="الإيميل" dir="ltr" autocomplete="email" required>
+      <input type="password" id="gate-pass" placeholder="الباسورد (6 حروف أو أرقام على الأقل)" dir="ltr" autocomplete="current-password" required minlength="6">
+      <div class="row-actions"><button class="btn" type="submit" id="gate-signin">دخول</button><button class="btn ghost" type="button" id="gate-signup">إنشاء حساب</button></div>
+      <button class="linkbtn" type="button" id="gate-reset">نسيت الباسورد؟</button>
+    </form>
+    </div>
+
+    <div id="gate-verify" class="row-actions" hidden><button class="btn" id="gate-checked" type="button">أكدت الإيميل، ادخل</button><button class="btn ghost sm" id="gate-resend" type="button">ابعت إيميل التأكيد تاني</button></div>
     <button id="gate-out" class="btn ghost sm" type="button" hidden>الدخول بحساب تاني</button>
   </div>
 </div>
@@ -1093,14 +1111,33 @@ function renderAll(){
 }
 
 /* ---------- sign-in gate & boot ---------- */
-function gate(msg,showIn,showOut){$("#gate").hidden=false;$("#gate-msg").textContent=msg;$("#gate-in").hidden=!showIn;$("#gate-out").hidden=!showOut}
+const MS_ENABLED=false; /* turn on after Microsoft sign-in is set up in Firebase */
+function gate(msg,showIn,showOut,showVerify){$("#gate").hidden=false;$("#gate-msg").textContent=msg;$("#gate-login").hidden=!showIn;$("#gate-ms").hidden=!MS_ENABLED;$("#gate-out").hidden=!showOut;$("#gate-verify").hidden=!showVerify}
+const AUTH_MSG={"auth/invalid-email":"الإيميل مكتوب غلط.","auth/user-not-found":"مفيش حساب بالإيميل ده. دوس «إنشاء حساب».","auth/wrong-password":"الباسورد غلط.","auth/invalid-credential":"الإيميل أو الباسورد غلط.","auth/invalid-login-credentials":"الإيميل أو الباسورد غلط.","auth/email-already-in-use":"فيه حساب بالإيميل ده. دوس «دخول»، أو لو كان بحساب Google ادخل بزرار Google.","auth/weak-password":"الباسورد ضعيف، لازم 6 حروف أو أرقام على الأقل.","auth/too-many-requests":"محاولات كتير. استنى شوية وجرّب تاني.","auth/account-exists-with-different-credential":"الإيميل ده مسجل بطريقة دخول تانية (Google أو الإيميل والباسورد). ادخل بيها.","auth/operation-not-allowed":"طريقة الدخول دي لسه مش متفعّلة.","auth/network-request-failed":"مفيش اتصال بالإنترنت."};
+const authErr=e=>AUTH_MSG[e&&e.code]||"تعذّر تسجيل الدخول. حاول تاني.";
 async function signIn(){
   const p=new firebase.auth.GoogleAuthProvider();p.setCustomParameters({prompt:"select_account"});
   try{await auth.signInWithPopup(p)}catch(e){
     if(e&&(e.code==="auth/popup-blocked"||e.code==="auth/operation-not-supported-in-this-environment"))return auth.signInWithRedirect(p);
-    if(e&&e.code!=="auth/popup-closed-by-user"&&e.code!=="auth/cancelled-popup-request")gate("تعذّر تسجيل الدخول. حاول تاني.",true,false);
+    if(e&&e.code!=="auth/popup-closed-by-user"&&e.code!=="auth/cancelled-popup-request")gate(authErr(e),true,false);
   }
 }
+async function signInMs(){
+  const p=new firebase.auth.OAuthProvider("microsoft.com");p.setCustomParameters({prompt:"select_account"});
+  try{await auth.signInWithPopup(p)}catch(e){if(e&&e.code==="auth/popup-blocked")return auth.signInWithRedirect(p);if(e&&e.code!=="auth/popup-closed-by-user"&&e.code!=="auth/cancelled-popup-request")gate(authErr(e),true,false)}
+}
+$("#gate-ms").addEventListener("click",signInMs);
+const gEmail=()=>$("#gate-email").value.trim().toLowerCase(),gPass=()=>$("#gate-pass").value;
+$("#gate-form").addEventListener("submit",async e=>{e.preventDefault();
+  try{await auth.signInWithEmailAndPassword(gEmail(),gPass())}catch(err){gate(authErr(err),true,false)}});
+$("#gate-signup").addEventListener("click",async()=>{
+  if(!$("#gate-form").reportValidity())return;
+  try{const c=await auth.createUserWithEmailAndPassword(gEmail(),gPass());await c.user.sendEmailVerification()}catch(err){gate(authErr(err),true,false)}});
+$("#gate-reset").addEventListener("click",async()=>{
+  const em=gEmail();if(!em){gate("اكتب إيميلك في الخانة الأول، وبعدين دوس «نسيت الباسورد».",true,false);return}
+  try{await auth.sendPasswordResetEmail(em);gate(`لو فيه حساب بالإيميل ${em}، هيوصله رابط لتغيير الباسورد. افتح الإيميل (وبص في الـ Spam كمان).`,true,false)}catch(err){gate(authErr(err),true,false)}});
+$("#gate-resend").addEventListener("click",async()=>{try{await auth.currentUser.sendEmailVerification();toast("اتبعت إيميل التأكيد تاني")}catch(e){toast("استنى شوية وجرّب تاني")}});
+$("#gate-checked").addEventListener("click",async()=>{try{await auth.currentUser.reload();await auth.currentUser.getIdToken(true)}catch(e){}checkUser(auth.currentUser)});
 $("#gate-in").addEventListener("click",signIn);
 $("#gate-out").addEventListener("click",async()=>{await auth.signOut();signIn()});
 $("#logout").addEventListener("click",()=>auth.signOut());
@@ -1116,9 +1153,12 @@ function start(){
   db.doc("settings/main").onSnapshot({includeMetadataChanges:true},snap=>{settings=snap.exists?Object.assign({},snap.data()):{};settle("settings",snap.metadata)},onErr);
   if(isOwner)db.collection("members").onSnapshot(snap=>{members=snap.docs.map(d=>Object.assign({id:d.id},d.data()));renderMembers()},()=>{});
 }
-auth.onAuthStateChanged(async u=>{
-  if(!u){if(started){location.reload();return}gate("سجّل الدخول بحساب Google عشان تفتح التطبيق.",true,false);return}
+auth.onAuthStateChanged(u=>checkUser(u));
+async function checkUser(u){
+  if(!u){if(started){location.reload();return}gate("سجّل الدخول عشان تفتح التطبيق.",true,false);return}
   me=(u.email||"").toLowerCase();$("#who").textContent=me;
+  const pwd=(u.providerData||[]).some(p=>p.providerId==="password")&&!(u.providerData||[]).some(p=>p.providerId!=="password");
+  if(pwd&&!u.emailVerified){gate(`بعتنالك إيميل تأكيد على ${me}. افتحه ودوس على الرابط اللي فيه (بص في الـ Spam لو ما لقيتوش)، وبعدين ارجع هنا ودوس «أكدت الإيميل».`,false,true,true);return}
   let role=null;
   if(me===OWNER)role="owner";
   else{gate("جارٍ التحقق من الصلاحية...",false,false);
@@ -1128,7 +1168,7 @@ auth.onAuthStateChanged(async u=>{
   $("#tab-users").hidden=!isOwner;
   try{const t=localStorage.getItem("tab");if(t&&(t!=="users"||isOwner)&&document.querySelector(`[data-panel="${t}"]`))setTab(t)}catch(e){}
   $("#gate").hidden=true;start();
-});
+}
 
 setRange("14");syncSale();renderAll();
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
