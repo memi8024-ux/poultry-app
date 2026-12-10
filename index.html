@@ -1112,8 +1112,8 @@ function start(){
   const timer=setTimeout(()=>showStatus("تعذّر الوصول إلى البيانات حتى الآن. تحقق من الاتصال بالإنترنت."),12000);
   const done={};const onErr=e=>{clearTimeout(timer);loaded=true;renderAll();showStatus(e&&e.code==="permission-denied"?"ليست لديك صلاحية لعرض البيانات.":"انقطع الاتصال بالبيانات. أعد فتح التطبيق.")};
   const settle=(k,meta)=>{if(!meta.fromCache)done[k]=true;if(Object.keys(done).length>=COLS.length+1){clearTimeout(timer);showStatus("")}loaded=true;renderAll();applyWrite()};
-  COLS.forEach(col=>db.collection(col).onSnapshot({includeMetadataChanges:false},snap=>{S[col]=snap.docs.map(x=>Object.assign({id:x.id},x.data()));settle(col,snap.metadata)},onErr));
-  db.doc("settings/main").onSnapshot(snap=>{settings=snap.exists?Object.assign({},snap.data()):{};settle("settings",snap.metadata)},onErr);
+  COLS.forEach(col=>db.collection(col).onSnapshot({includeMetadataChanges:true},snap=>{S[col]=snap.docs.map(x=>Object.assign({id:x.id},x.data()));settle(col,snap.metadata)},onErr));
+  db.doc("settings/main").onSnapshot({includeMetadataChanges:true},snap=>{settings=snap.exists?Object.assign({},snap.data()):{};settle("settings",snap.metadata)},onErr);
   if(isOwner)db.collection("members").onSnapshot(snap=>{members=snap.docs.map(d=>Object.assign({id:d.id},d.data()));renderMembers()},()=>{});
 }
 auth.onAuthStateChanged(async u=>{
