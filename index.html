@@ -1170,8 +1170,12 @@ async function checkUser(u){
   let role=null;
   if(me===OWNER)role="owner";
   else{gate("جارٍ التحقق من الصلاحية...",false,false);
-    let rerr=null;try{const m=await db.collection("members").doc(me).get({source:"server"});role=m.exists?m.data().role:null}catch(e){role=null;rerr=e}
-    if(!role&&rerr){gate(`تعذّر التحقق من صلاحية ${me} (${rerr.code||"خطأ"}). اتأكد من الإنترنت ودوس «الدخول بحساب تاني» وادخل تاني.`,false,true);return}}
+    let rerr=null;
+    try{await u.getIdToken(true)}catch(e){}
+    for(const opt of [{source:"server"},undefined]){
+      try{const m=await db.collection("members").doc(me).get(opt);role=m.exists?m.data().role:null;rerr=null;break}catch(e){rerr=e}}
+    if(!role&&rerr){const why=[rerr.code,rerr.name,rerr.message].filter(Boolean).join(" | ")||String(rerr);
+      gate(`تعذّر التحقق من صلاحية ${me}. ابعت صورة الرسالة دي للمالك. التفاصيل: ${why.slice(0,220)}`,false,true);return}}
   if(!role){gate(`الحساب ${me} مش مضاف للتطبيق. اطلب من المالك يضيف الإيميل ده.`,false,true);return}
   isOwner=role==="owner";canWrite=role!=="viewer";
   $("#tab-users").hidden=!isOwner;
