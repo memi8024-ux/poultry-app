@@ -437,6 +437,7 @@ let settings={},loaded=false,sheet=null,selCycle=null,members=[];
 firebase.initializeApp(FB_CONFIG);
 const auth=firebase.auth();
 db=firebase.firestore();
+try{db.settings({experimentalForceLongPolling:true,merge:true})}catch(e){}
 const NOPERSIST=(()=>{try{return localStorage.getItem("noPersist")==="1"}catch(e){return false}})();
 if(!NOPERSIST){try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}}
 dl={save:async({filename,data})=>{
@@ -1188,6 +1189,7 @@ async function checkUser(u){
   $("#tab-users").hidden=!isOwner;
   try{const t=localStorage.getItem("tab");if(t&&(t!=="users"||isOwner)&&document.querySelector(`[data-panel="${t}"]`))setTab(t)}catch(e){}
   $("#gate").hidden=true;start();
+  try{localStorage.removeItem("noPersist")}catch(e){}
 }
 
 setRange("14");syncSale();renderAll();
