@@ -437,7 +437,8 @@ let settings={},loaded=false,sheet=null,selCycle=null,members=[];
 firebase.initializeApp(FB_CONFIG);
 const auth=firebase.auth();
 db=firebase.firestore();
-try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+const NOPERSIST=(()=>{try{return localStorage.getItem("noPersist")==="1"}catch(e){return false}})();
+if(!NOPERSIST){try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}}
 dl={save:async({filename,data})=>{
   const type=/\.csv$/.test(filename)?"text/csv;charset=utf-8":/\.html$/.test(filename)?"text/html;charset=utf-8":/\.json$/.test(filename)?"application/json":/\.pdf$/.test(filename)?"application/pdf":"application/octet-stream";
   const blob=data instanceof Blob?data:new Blob([data],{type});
@@ -1174,8 +1175,14 @@ async function checkUser(u){
     try{await u.getIdToken(true)}catch(e){}
     for(const opt of [{source:"server"},undefined]){
       try{const m=await db.collection("members").doc(me).get(opt);role=m.exists?m.data().role:null;rerr=null;break}catch(e){rerr=e}}
-    if(!role&&rerr){const why=[rerr.code,rerr.name,rerr.message].filter(Boolean).join(" | ")||String(rerr);
-      gate(`تعذّر التحقق من صلاحية ${me}. ابعت صورة الرسالة دي للمالك. التفاصيل: ${why.slice(0,220)}`,false,true);return}}
+    if(!role&&rerr&&!NOPERSIST){try{localStorage.setItem("noPersist","1");location.reload();return}catch(e){}}
+    if(!role&&rerr){
+      let rest="";
+      try{const t=await u.getIdToken();const r=await fetch("https://firestore.googleapis.com/v1/projects/"+FB_CONFIG.projectId+"/databases/(default)/documents/members/"+encodeURIComponent(me),{headers:{Authorization:"Bearer "+t}});
+        if(r.ok){const j=await r.json();role=(j.fields&&j.fields.role&&j.fields.role.stringValue)||null;rerr=null}
+        else rest="REST "+r.status+" "+(await r.text()).replace(/\s+/g," ").slice(0,160)}catch(e){rest="REST "+(e&&e.message||e)}
+      if(!role&&rerr){const why=[rerr.code,rerr.name,rerr.message,rest].filter(Boolean).join(" | ")||String(rerr);
+      gate(`تعذّر التحقق من صلاحية ${me}. ابعت صورة الرسالة دي للمالك. التفاصيل: ${why.slice(0,400)}`,false,true);return}}}
   if(!role){gate(`الحساب ${me} مش مضاف للتطبيق. اطلب من المالك يضيف الإيميل ده.`,false,true);return}
   isOwner=role==="owner";canWrite=role!=="viewer";
   $("#tab-users").hidden=!isOwner;
