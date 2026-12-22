@@ -1074,8 +1074,9 @@ function renderMembers(){
   el.querySelectorAll("[data-mdel-no]").forEach(b=>b.addEventListener("click",()=>{mDel=null;renderMembers()}));
   el.querySelectorAll("[data-mdel-yes]").forEach(b=>b.addEventListener("click",async()=>{try{await db.collection("members").doc(b.dataset.mdelYes).delete();mDel=null;toast("تم حذف المستخدم")}catch(e){handleWriteErr(e)}}));
 }
+const cleanEmail=v=>String(v||"").replace(/[^\x21-\x7E]/g,"").toLowerCase();
 $("#m-form").addEventListener("submit",async e=>{
-  e.preventDefault();const em=$("#m-email").value.trim().toLowerCase();
+  e.preventDefault();const em=cleanEmail($("#m-email").value);
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){toast("اكتب إيميل صحيح");return}
   if(em===OWNER){toast("ده إيميل المالك");return}
   try{await db.collection("members").doc(em).set({role:$("#m-role").value,addedAt:new Date().toISOString()});$("#m-email").value="";toast("تمت الإضافة. يقدر يدخل دلوقتي بحساب Google ده.")}catch(err){handleWriteErr(err)}
@@ -1157,7 +1158,8 @@ function start(){
   const settle=(k,meta)=>{if(!meta.fromCache)done[k]=true;if(Object.keys(done).length>=COLS.length+1){clearTimeout(timer);showStatus("")}loaded=true;renderAll();applyWrite()};
   COLS.forEach(col=>db.collection(col).onSnapshot({includeMetadataChanges:true},snap=>{S[col]=snap.docs.map(x=>Object.assign({id:x.id},x.data()));settle(col,snap.metadata)},onErr));
   db.doc("settings/main").onSnapshot({includeMetadataChanges:true},snap=>{settings=snap.exists?Object.assign({},snap.data()):{};settle("settings",snap.metadata)},onErr);
-  if(isOwner)db.collection("members").onSnapshot(snap=>{members=snap.docs.map(d=>Object.assign({id:d.id},d.data()));renderMembers()},()=>{});
+  if(isOwner)db.collection("members").onSnapshot(snap=>{members=snap.docs.map(d=>Object.assign({id:d.id},d.data()));renderMembers();
+    snap.docs.forEach(d=>{const c=cleanEmail(d.id);if(c&&c!==d.id){const b=db.batch();b.set(db.collection("members").doc(c),d.data());b.delete(d.ref);b.commit().catch(()=>{})}})},()=>{});
 }
 auth.onAuthStateChanged(u=>checkUser(u));
 async function checkUser(u){
@@ -1168,7 +1170,8 @@ async function checkUser(u){
   let role=null;
   if(me===OWNER)role="owner";
   else{gate("جارٍ التحقق من الصلاحية...",false,false);
-    try{const m=await db.collection("members").doc(me).get();role=m.exists?m.data().role:null}catch(e){role=null}}
+    let rerr=null;try{const m=await db.collection("members").doc(me).get({source:"server"});role=m.exists?m.data().role:null}catch(e){role=null;rerr=e}
+    if(!role&&rerr){gate(`تعذّر التحقق من صلاحية ${me} (${rerr.code||"خطأ"}). اتأكد من الإنترنت ودوس «الدخول بحساب تاني» وادخل تاني.`,false,true);return}}
   if(!role){gate(`الحساب ${me} مش مضاف للتطبيق. اطلب من المالك يضيف الإيميل ده.`,false,true);return}
   isOwner=role==="owner";canWrite=role!=="viewer";
   $("#tab-users").hidden=!isOwner;
