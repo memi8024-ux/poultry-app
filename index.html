@@ -822,10 +822,11 @@ function renderDebts(){
   const fam=familySet(),g=byBuyer(S.sales).filter(o=>o.rem>0.004).sort((a,b)=>b.rem-a.rem);
   const out=g.filter(o=>!fam.has(o.buyer)),inF=g.filter(o=>fam.has(o.buyer));
   $("#d-stats").innerHTML=`<div class="stat bad"><span>من خارج العائلة (درهم)</span><b class="num">${fmt(sum(out,o=>o.rem))}</b></div><div class="stat"><span>على أفراد العائلة (درهم)</span><b class="num">${fmt(sum(inF,o=>o.rem))}</b></div>`;
-  const tbl=(rows,isFam)=>rows.length?table(["المشتري",{t:"الفواتير",n:1},{t:"المشتريات",n:1},{t:"المدفوع",n:1},{t:"المتبقي",n:1},"آخر عملية",""],rows.map(o=>`<tr><td class="click-b" data-b="${esc(o.buyer)}" style="cursor:pointer"><b>${esc(o.buyer)}</b></td><td class="n">${o.n}</td><td class="n">${fmt(o.total)}</td><td class="n">${fmt(o.cash+o.bank+o.off)}</td><td class="n" style="color:var(--bad);font-weight:700">${fmt(o.rem)}</td><td class="n">${dShow(o.last)}</td><td><button class="btn sm ghost" data-stmt="${esc(o.buyer)}" type="button">كشف حساب</button> ${isOwner?`<button class="btn sm ghost" data-fam="${esc(o.buyer)}" type="button">${isFam?"ليس من العائلة":"من العائلة"}</button>`:""}</td></tr>`).join("")):`<div class="list"><div class="empty">${loaded?"لا توجد مبالغ متبقية.":"جارٍ تحميل البيانات..."}</div></div>`;
+  const tbl=(rows,isFam)=>rows.length?table(["المشتري",{t:"الفواتير",n:1},{t:"المشتريات",n:1},{t:"المدفوع",n:1},{t:"المتبقي",n:1},"آخر عملية",""],rows.map(o=>`<tr><td class="click-b" data-b="${esc(o.buyer)}" style="cursor:pointer"><b>${esc(o.buyer)}</b></td><td class="n">${o.n}</td><td class="n">${fmt(o.total)}</td><td class="n">${fmt(o.cash+o.bank+o.off)}</td><td class="n" style="color:var(--bad);font-weight:700">${fmt(o.rem)}</td><td class="n">${dShow(o.last)}</td><td>${canWrite!==false?`<button class="btn sm" data-bulk="${esc(o.buyer)}" type="button">دفعة مجمعة</button> `:""}<button class="btn sm ghost" data-stmt="${esc(o.buyer)}" type="button">كشف حساب</button> ${isOwner?`<button class="btn sm ghost" data-fam="${esc(o.buyer)}" type="button">${isFam?"ليس من العائلة":"من العائلة"}</button>`:""}</td></tr>`).join("")):`<div class="list"><div class="empty">${loaded?"لا توجد مبالغ متبقية.":"جارٍ تحميل البيانات..."}</div></div>`;
   $("#debtOut").innerHTML=tbl(out,false);$("#debtFam").innerHTML=tbl(inF,true);
   $$("[data-b]").forEach(td=>td.addEventListener("click",()=>{$("#l-buyer").value=td.dataset.b;$("#l-status").value="";$("#l-month").value="";logType="sales";segPick("#log-type","k","sales");renderLog();setTab("log")}));
   $$("[data-stmt]").forEach(b=>b.addEventListener("click",()=>{$("#r-buyer").value=b.dataset.stmt;setRange("all");setTab("report")}));
+  $$("[data-bulk]").forEach(b=>b.addEventListener("click",()=>openBulk(b.dataset.bulk)));
   $$("[data-fam]").forEach(b=>b.addEventListener("click",()=>{const s=familySet(),n=b.dataset.fam;s.has(n)?s.delete(n):s.add(n);saveSettings({family:[...s]},"تم التحديث")}));
 }
 
@@ -1037,6 +1038,41 @@ const SPEC={
 };
 SPEC.cycles=[["name","اسم الدورة","text"],["startDate","تاريخ دخول الصوص","date"],["chicks","عدد الصوص","number"]];
 const TITLES={expenses:"مصروف",deaths:"نافق",handovers:"تسليم نقدية",cycles:"بيانات الدورة"};
+/* one payment spread over a buyer's unpaid sales, oldest first */
+function bulkPlan(buyer,amount){
+  const open=byDate(S.sales.filter(s=>String(s.buyer).trim()===buyer&&calc(s).rem>0.004&&!isLocked(s)));
+  let left=r2(amount);const plan=[];
+  for(const s of open){if(left<=0.004)break;const a=r2(Math.min(left,calc(s).rem));plan.push({s,a});left=r2(left-a)}
+  return {plan,left,total:r2(sum(open,s=>calc(s).rem))};
+}
+function openBulk(buyer){
+  sheet=null;const rem=bulkPlan(buyer,0).total;
+  $("#sheetRoot").innerHTML=`<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog" aria-modal="true" aria-label="دفعة مجمعة">
+    <div class="row-actions" style="justify-content:space-between"><h3>دفعة مجمعة: ${esc(buyer)}</h3><button class="btn ghost" id="b-close" type="button">إغلاق</button></div>
+    <p class="sub">المبلغ بيتوزع على الفواتير اللي لم تُسدد، من الأقدم للأحدث، وكل فاتورة بتتسجل عليها دفعة بالتاريخ ده. المتبقي عليه دلوقتي: <b class="num">${aed(rem)}</b></p>
+    <div class="grid">
+      <label class="f">تاريخ الدفع<input type="date" id="b-date" value="${today()}"></label>
+      <label class="f">المبلغ<input type="number" id="b-amt" step="0.01" min="0" value="${rem}" inputmode="decimal"></label>
+      <label class="f">الطريقة<select id="b-m"><option value="cash">نقداً</option><option value="bank">تحويل بنكي</option><option value="offset">مقاصة</option></select></label>
+      <label class="f">وصلت لمين<select id="b-to"><option value="manager">مدير المزرعة</option><option value="owner">المالك مباشرة</option></select></label>
+    </div>
+    <div id="b-plan"></div>
+    <div class="row-actions"><button class="btn" id="b-save" type="button">تسجيل الدفعة</button></div>
+  </div></div>`;
+  const draw=()=>{const P=bulkPlan(buyer,num($("#b-amt").value));
+    $("#b-plan").innerHTML=P.plan.length?`<div class="list">${P.plan.map(x=>`<div class="pay"><span class="num">فاتورة ${dShow(x.s.date)}${x.a<calc(x.s).rem-0.004?" (جزء من "+fmt(calc(x.s).rem)+")":""}</span><b class="num">${aed(x.a)}</b></div>`).join("")}<div class="pay"><b>الإجمالي (${P.plan.length} فاتورة)</b><b class="num">${aed(r2(sum(P.plan,x=>x.a)))}</b></div></div>`+(P.left>0.004?`<p class="notice">المبلغ أكبر من المتبقي عليه بـ ${aed(P.left)}. الزيادة مش هتتسجل.</p>`:""):'<p class="sub">اكتب المبلغ.</p>'};
+  $("#b-amt").addEventListener("input",draw);draw();
+  $("#sbg").addEventListener("click",e=>{if(e.target.id==="sbg")closeSheet()});$("#b-close").addEventListener("click",closeSheet);
+  $("#b-save").addEventListener("click",async()=>{
+    const P=bulkPlan(buyer,num($("#b-amt").value));if(!P.plan.length){toast("اكتب المبلغ");return}
+    const date=$("#b-date").value||today(),m=$("#b-m").value,tg=$("#b-to").value==="owner"&&m!=="offset"?{to:"owner"}:{};
+    const btn=$("#b-save");btn.disabled=true;
+    try{const b=db.batch();P.plan.forEach(x=>b.update(db.collection("sales").doc(x.s.id),{payments:[...(x.s.payments||[]),Object.assign({date,amount:x.a,method:m},tg)]}));
+      const w=b.commit();await Promise.race([w,new Promise(r=>setTimeout(r,1500))]);
+      closeSheet();toast(`اتسجلت ${aed(r2(sum(P.plan,x=>x.a)))} على ${P.plan.length} فاتورة`)}
+    catch(e){btn.disabled=false;handleWriteErr(e)}
+  });
+}
 function closeSheet(){sheet=null;$("#sheetRoot").innerHTML=""}
 function openSheet(kind,id){sheet={kind,id,confirm:false};drawSheet()}
 function drawSheet(){
