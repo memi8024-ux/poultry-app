@@ -655,7 +655,7 @@ function saleRows(list,empty){
   if(!list.length)return `<div class="list"><div class="empty">${empty}</div></div>`;
   const narrow=window.innerWidth<=720;
   return `<div class="list"><div class="rec head"><span>التاريخ</span><span>المشتري</span><span>الكمية</span><span>السعر</span><span>الإجمالي</span><span>المتبقي</span><span>الحالة</span></div>${list.map(s=>{const c=calc(s);return `<button class="rec" data-kind="sales" data-id="${esc(s.id)}">
-    <span class="c-date num">${dShow(s.date)}</span><span class="buyer">${esc(s.buyer)}</span>
+    <span class="c-date num">${dShow(s.date)}</span><span class="buyer">${esc(s.buyer)}${c.own>0?' <span class="chip ok" style="font-size:11px">للمالك</span>':''}</span>
     <span class="c-qty num">${fmt(s.qty)}</span><span class="c-price num">${fmt(s.price)}</span>
     <span class="c-line num">${fmt(s.qty)} × ${fmt(s.price)}</span><span class="c-total num">${fmt(c.total)}</span>
     <span class="c-rem num" style="color:${c.rem>0?"var(--bad)":"var(--muted)"}">${c.rem>0?(narrow?"متبقي: ":"")+fmt(c.rem):(narrow?"":"—")}</span>
@@ -1054,7 +1054,7 @@ function drawSheet(){
 function drawSaleSheet(){
   const s=S.sales.find(x=>x.id===sheet.id);if(!s){closeSheet();return}
   const c=calc(s),ro=isLocked(s),dis=ro?"disabled":"";
-  const pays=(s.payments||[]).map((p,i)=>`<div class="pay"><span class="num">${dShow(p.date)} · ${PM[p.method]||"نقداً"}${p.to==="owner"?" · للمالك":""}</span><span class="row-actions"><b class="num">${aed(p.amount)}</b>${ro?"":`<button class="x" data-del-pay="${i}" type="button">حذف</button>`}</span></div>`).join("")||'<p class="sub">لا توجد دفعات مسجلة.</p>';
+  const pays=(s.payments||[]).map((p,i)=>`<div class="pay"><span class="num">${dShow(p.date)} · ${PM[p.method]||"نقداً"}${p.method==="offset"?"":ro?(p.to==="owner"?" · وصلت للمالك":" · وصلت لمدير المزرعة"):` · وصلت لـ <select data-pay-to="${i}" style="width:auto;display:inline-block;padding:2px 6px;min-height:0"><option value="manager"${p.to==="owner"?"":" selected"}>مدير المزرعة</option><option value="owner"${p.to==="owner"?" selected":""}>المالك</option></select>`}</span><span class="row-actions"><b class="num">${aed(p.amount)}</b>${ro?"":`<button class="x" data-del-pay="${i}" type="button">حذف</button>`}</span></div>`).join("")||'<p class="sub">لا توجد دفعات مسجلة.</p>';
   $("#sheetRoot").innerHTML=`<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog" aria-modal="true" aria-label="تفاصيل البيع">
     <div class="row-actions" style="justify-content:space-between"><h3>${esc(s.buyer)} ${chip(c.st)}</h3><div class="row-actions"><button class="btn ghost sm" id="s-pdf" type="button">إيصال PDF</button><button class="btn ghost" id="s-close" type="button">إغلاق</button></div></div>
     <p class="sub">${esc(cycleName(s.cycleId))}</p>
@@ -1071,7 +1071,7 @@ function drawSaleSheet(){
       <div class="grid"><label class="f">التاريخ<input type="date" id="p-date" value="${today()}"></label>
       <label class="f">المبلغ<input type="number" id="p-amt" step="0.01" min="0" value="${c.rem>0?c.rem:""}" inputmode="decimal"></label>
       <label class="f">الطريقة<select id="p-m"><option value="cash">نقداً</option><option value="bank">تحويل بنكي</option><option value="offset">مقاصة</option></select></label>
-      <label class="f">وصلت لمين<select id="p-to"><option value="manager">مدير المزرعة</option><option value="owner">المالك مباشرة</option></select></label></div>
+      <label class="f">الدفعة الجديدة وصلت لمين<select id="p-to"><option value="manager">مدير المزرعة</option><option value="owner">المالك مباشرة</option></select></label></div>
       <div><button class="btn ghost" id="p-add" type="button">إضافة الدفعة</button></div></div>
     <div class="row-actions"><button class="btn" id="s-save" type="button">حفظ التعديلات</button><button class="btn ghost" id="s-del" type="button" style="color:var(--bad)">حذف البيع</button></div>
     ${sheet.confirm?`<div class="confirm"><span>سيُحذف هذا البيع ودفعاته نهائياً. هل أنت متأكد؟</span><div class="row-actions"><button class="btn danger" id="s-del-yes" type="button">نعم، احذف</button><button class="btn ghost" id="s-del-no" type="button">تراجع</button></div></div>`:""}`}
@@ -1085,6 +1085,9 @@ function drawSaleSheet(){
     updDoc("sales",s.id,{date:$("#s-date").value||s.date,buyer,qty:num($("#s-qty").value),price:num($("#s-price").value),notes:$("#s-notes").value.trim()},"تم حفظ التعديلات")});
   $("#p-add").addEventListener("click",()=>{const a=num($("#p-amt").value);if(a<=0){toast("أدخل مبلغ الدفعة");return}
     updDoc("sales",s.id,{payments:[...(cur().payments||[]),Object.assign({date:$("#p-date").value||today(),amount:r2(a),method:$("#p-m").value},$("#p-to").value==="owner"&&$("#p-m").value!=="offset"?{to:"owner"}:{})]},"تم تسجيل الدفعة")});
+  $$("[data-pay-to]").forEach(sel=>sel.addEventListener("change",()=>{const i=+sel.dataset.payTo;
+    const pays=(cur().payments||[]).map((p,j)=>{if(j!==i)return p;const q=Object.assign({},p);if(sel.value==="owner")q.to="owner";else delete q.to;return q});
+    updDoc("sales",s.id,{payments:pays},sel.value==="owner"?"اتسجلت إنها وصلت للمالك":"اتسجلت إنها وصلت لمدير المزرعة")}));
   $$("[data-del-pay]").forEach(b=>b.addEventListener("click",()=>{const i=+b.dataset.delPay;updDoc("sales",s.id,{payments:(cur().payments||[]).filter((_,j)=>j!==i)},"تم حذف الدفعة")}));
   $("#s-del").addEventListener("click",()=>{sheet.confirm=true;drawSheet()});
   const y=$("#s-del-yes");if(y){y.addEventListener("click",()=>delDoc("sales",s.id,"تم حذف البيع"));$("#s-del-no").addEventListener("click",()=>{sheet.confirm=false;drawSheet()})}
