@@ -395,6 +395,19 @@ a{color:var(--accent)}
       <div class="row-actions"><button class="btn" id="bk-dl" type="button">تحميل نسخة احتياطية</button><label class="btn ghost">استيراد من ملف<input type="file" id="bk-in" accept=".json,application/json" hidden></label></div>
       <div id="bk-msg"></div>
     </div>
+    <div class="card panel">
+      <b>مسح البيانات</b>
+      <p class="sub">اختار اللي عايز تمسحه. قبل المسح التطبيق بينزّل نسخة احتياطية لوحده، عشان لو احتجتها ترجّعها من «استيراد من ملف». المستخدمين وإعدادات أسماء العيلة مش بيتمسحوا.</p>
+      <div id="wipe-opts" style="display:flex;flex-wrap:wrap;gap:8px 18px">
+        <label><input type="checkbox" value="sales"> المبيعات والتحصيلات</label>
+        <label><input type="checkbox" value="expenses"> المصروفات</label>
+        <label><input type="checkbox" value="deaths"> النافق</label>
+        <label><input type="checkbox" value="handovers"> تسليمات النقدية</label>
+        <label><input type="checkbox" value="cycles"> الدورات</label>
+      </div>
+      <div class="row-actions"><button class="btn ghost" id="wipe-go" type="button" style="color:var(--bad,#a33)">مسح المختار</button></div>
+      <div id="wipe-msg"></div>
+    </div>
   </section>
 </main>
 <footer class="credit">Created by Mohamed Alazab</footer>
@@ -1107,6 +1120,28 @@ async function runImport(){
     msg.innerHTML=`<p class="notice good">تم استيراد ${ops.length} عنصر بنجاح.</p>`}
   catch(e){msg.innerHTML=`<p class="notice">حصلت مشكلة بعد ${done} عنصر. حاول تاني.</p>`}
 }
+
+const WIPE_NAMES={sales:"المبيعات والتحصيلات",expenses:"المصروفات",deaths:"النافق",handovers:"تسليمات النقدية",cycles:"الدورات"};
+$("#wipe-go").addEventListener("click",()=>{
+  const cols=[...document.querySelectorAll("#wipe-opts input:checked")].map(i=>i.value);const msg=$("#wipe-msg");
+  if(!cols.length){msg.innerHTML='<p class="notice">اختار الأول إيه اللي يتمسح.</p>';return}
+  const n=cols.reduce((a,c)=>a+S[c].length,0);
+  msg.innerHTML=`<div class="confirm" style="background:var(--warn-soft);color:var(--warn)"><span>هيتمسح نهائياً: ${esc(cols.map(c=>WIPE_NAMES[c]+" ("+S[c].length+")").join("، "))}، يعني ${n} عملية. للتأكيد اكتب كلمة <b>امسح</b>:</span><input id="wipe-word" autocomplete="off" style="max-width:160px"><div class="row-actions"><button class="btn" id="wipe-yes" type="button">تأكيد المسح</button><button class="btn ghost" id="wipe-no" type="button">إلغاء</button></div></div>`;
+  $("#wipe-no").addEventListener("click",()=>{msg.innerHTML=""});
+  $("#wipe-yes").addEventListener("click",async()=>{
+    if($("#wipe-word").value.trim()!=="امسح"){toast("اكتب كلمة امسح بالظبط");return}
+    const out={app:"poultry",exportedAt:new Date().toISOString(),collections:{},settings};
+    COLS.forEach(c=>out.collections[c]=S[c].map(d=>Object.assign({},d)));
+    try{await save(`نسخة-قبل-المسح-${today()}.json`,JSON.stringify(out,null,1))}catch(e){}
+    const refs=[];
+    for(const c of cols){try{const snap=await db.collection(c).get({source:"server"});snap.docs.forEach(d=>refs.push(d.ref))}catch(e){S[c].forEach(d=>refs.push(db.collection(c).doc(d.id)))}}
+    let done=0;
+    try{for(let i=0;i<refs.length;i+=400){const b=db.batch();refs.slice(i,i+400).forEach(r=>b.delete(r));await b.commit();done=Math.min(refs.length,i+400);msg.innerHTML=`<p class="notice good">جارٍ المسح... ${done} من ${refs.length}</p>`}
+      document.querySelectorAll("#wipe-opts input").forEach(i=>i.checked=false);
+      msg.innerHTML=`<p class="notice good">تم مسح ${refs.length} عملية. النسخة الاحتياطية اتنزلت باسم «نسخة-قبل-المسح».</p>`}
+    catch(e){handleWriteErr(e);msg.innerHTML=`<p class="notice">حصلت مشكلة بعد مسح ${done} من ${refs.length}. دوس «مسح المختار» تاني يكمّل الباقي.</p>`}
+  });
+});
 
 /* ---------- render ---------- */
 function renderAll(){
