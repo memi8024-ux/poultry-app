@@ -227,6 +227,8 @@ a{color:var(--accent)}
             <label class="f" id="w-cash">المبلغ المستلم نقداً<input type="number" id="f-cash" min="0" step="0.01" inputmode="decimal"></label>
             <label class="f" id="w-bank" hidden>المبلغ المحوّل بنكياً<input type="number" id="f-bank" min="0" step="0.01" inputmode="decimal"></label>
           </div>
+          <div id="w-to" class="panel" style="gap:6px"><span class="sub" style="font-weight:600;color:var(--ink)">الفلوس دي وصلت لمين؟</span>
+          <div class="seg" id="f-to"><button type="button" data-t="manager" aria-pressed="true">مدير المزرعة</button><button type="button" data-t="owner" aria-pressed="false">المالك مباشرة</button></div></div>
           <p class="sub" id="f-remain"></p>
         </div>
         <label class="f">ملاحظات (اختياري)<textarea id="f-notes" placeholder="رقم التحويل، موعد سداد المتبقي..."></textarea></label>
@@ -489,9 +491,9 @@ function hydrateReceipts(root){
 
 /* ---------- model ---------- */
 function calc(s){
-  let cash=0,bank=0,off=0;(Array.isArray(s.payments)?s.payments:[]).forEach(p=>{if(p.method==="bank")bank+=num(p.amount);else if(p.method==="offset")off+=num(p.amount);else cash+=num(p.amount)});
+  let cash=0,bank=0,off=0,own=0;(Array.isArray(s.payments)?s.payments:[]).forEach(p=>{if(p.method==="bank")bank+=num(p.amount);else if(p.method==="offset")off+=num(p.amount);else cash+=num(p.amount);if(p.method!=="offset"&&p.to==="owner")own+=num(p.amount)});
   const total=r2(num(s.qty)*num(s.price)),paid=r2(cash+bank+off),rem=r2(Math.max(0,total-paid));
-  return {total,cash:r2(cash),bank:r2(bank),off:r2(off),paid,rem,st:rem<=0.004?"ok":paid>0?"part":"no"};
+  return {total,cash:r2(cash),bank:r2(bank),off:r2(off),own:r2(own),paid,rem,st:rem<=0.004?"ok":paid>0?"part":"no"};
 }
 const chip=st=>st==="ok"?'<span class="chip ok">مسدد</span>':st==="part"?'<span class="chip part">جزئي</span>':'<span class="chip no">لم يسدد</span>';
 const byDate=a=>a.slice().sort((x,y)=>(y.date||"").localeCompare(x.date||"")||(y.createdAt||"").localeCompare(x.createdAt||""));
@@ -544,10 +546,13 @@ $("#e-unit").innerHTML=UNITS.map(c=>`<option>${c}</option>`).join("");
 $("#e-unit").value=CAT_UNIT[CATS[0]];
 
 /* sale form */
-let method="cash",cashT=false,bankT=false;
+let method="cash",cashT=false,bankT=false,fTo="manager";
+const TO_NAME={manager:"مدير المزرعة",owner:"المالك"};
+const payTo=p=>p&&p.to==="owner"?"owner":"manager";
 const fTotal=()=>r2(num($("#f-qty").value)*num($("#f-price").value));
 function syncSale(){
   const t=fTotal();$("#f-total").textContent=aed(t);
+  $("#w-to").hidden=method==="credit";
   $("#w-cash").hidden=!(method==="cash"||method==="mixed");$("#w-bank").hidden=!(method==="bank"||method==="mixed");
   if(method==="cash"&&!cashT)$("#f-cash").value=t||"";if(method==="bank"&&!bankT)$("#f-bank").value=t||"";
   const paid=method==="credit"?0:(method!=="bank"?num($("#f-cash").value):0)+(method!=="cash"?num($("#f-bank").value):0);
@@ -558,14 +563,16 @@ function syncSale(){
 ["#f-qty","#f-price"].forEach(s=>$(s).addEventListener("input",syncSale));
 $("#f-cash").addEventListener("input",()=>{cashT=true;syncSale()});$("#f-bank").addEventListener("input",()=>{bankT=true;syncSale()});
 $("#f-method").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;method=b.dataset.m;segPick("#f-method","m",method);cashT=bankT=false;if(method==="mixed"){$("#f-cash").value="";$("#f-bank").value=""}syncSale()});
-$("#f-reset").addEventListener("click",()=>setTimeout(()=>{$("#f-date").value=today();cashT=bankT=false;syncSale()},0));
+$("#f-to").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;fTo=b.dataset.t;segPick("#f-to","t",fTo)});
+$("#f-reset").addEventListener("click",()=>setTimeout(()=>{$("#f-date").value=today();cashT=bankT=false;fTo="manager";segPick("#f-to","t",fTo);syncSale()},0));
 $("#saleForm").addEventListener("submit",async e=>{
   e.preventDefault();
   const buyer=$("#f-buyer").value.trim(),qty=num($("#f-qty").value),price=num($("#f-price").value);
   if(!buyer||qty<=0||price<0){toast("أكمل اسم المشتري والكمية والسعر");return}
   const date=$("#f-date").value||today(),payments=[];
   if(method!=="credit"){const c=method!=="bank"?num($("#f-cash").value):0,b=method!=="cash"?num($("#f-bank").value):0;
-    if(c>0)payments.push({date,amount:r2(c),method:"cash"});if(b>0)payments.push({date,amount:r2(b),method:"bank"})}
+    const tg=fTo==="owner"?{to:"owner"}:{};
+    if(c>0)payments.push(Object.assign({date,amount:r2(c),method:"cash"},tg));if(b>0)payments.push(Object.assign({date,amount:r2(b),method:"bank"},tg))}
   const oc=openCycle(),btn=$("#f-save");btn.disabled=true;
   const ok=await addDoc("sales",{date,buyer,qty,price,notes:$("#f-notes").value.trim(),payments,cycleId:oc?oc.id:null},"تم حفظ البيع");
   if(ok){$("#saleForm").reset();$("#f-date").value=date;cashT=bankT=false;syncSale();$("#f-buyer").focus()}
@@ -783,7 +790,7 @@ function custody(){
   const firstCycle=S.cycles.map(c=>c.startDate).filter(Boolean).sort()[0];
   const start=settings.custodyStart||firstCycle||today();
   const moves=[];
-  S.sales.forEach(s=>(s.payments||[]).forEach(p=>{if((p.method==="cash"||p.method==="bank")&&p.date>=start)moves.push({date:p.date,label:"تحصيل من "+s.buyer,m:p.method,v:num(p.amount)})}));
+  S.sales.forEach(s=>(s.payments||[]).forEach(p=>{if((p.method==="cash"||p.method==="bank")&&p.to!=="owner"&&p.date>=start)moves.push({date:p.date,label:"تحصيل من "+s.buyer,m:p.method,v:num(p.amount)})}));
   S.expenses.forEach(x=>{const d=x.paidDate||x.date;if((x.method==="cash"||x.method==="bank")&&d>=start)moves.push({date:d,label:"مصروف "+x.category+(x.supplier?" – "+x.supplier:""),m:x.method,v:-num(x.total)})});
   S.handovers.forEach(h=>{if(h.date>=start)moves.push({date:h.date,label:"تسليم للمالك"+(h.notes?" – "+h.notes:""),m:h.method==="bank"?"bank":"cash",v:-num(h.amount)})});
   moves.sort((a,b)=>b.date.localeCompare(a.date));
@@ -854,7 +861,9 @@ function reportData(){
   let old=0;S.sales.filter(s=>s.date<from).forEach(s=>(s.payments||[]).forEach(p=>{if(inP(p.date))old+=num(p.amount)}));
   const exps=byDate(S.expenses).reverse().filter(x=>inP(x.date)),byCat={};CATS.forEach(k=>byCat[k]=0);exps.forEach(x=>byCat[x.category in byCat?x.category:"أخرى"]+=num(x.total));
   const expTotal=sum(exps,x=>x.total),deaths=sum(S.deaths.filter(x=>inP(x.date)),x=>x.count),hand=sum(S.handovers.filter(x=>inP(x.date)),x=>x.amount);
-  return {from,to,list,tot:t,old:r2(old),exps,byCat,expTotal,profit:t.total-expTotal,deaths,hand,cust:custody(),
+  let toMgr=0,toOwn=0;S.sales.forEach(s=>{if(buyer&&String(s.buyer).trim()!==buyer)return;(s.payments||[]).forEach(p=>{if(p.method==="offset"||!inP(p.date))return;if(p.to==="owner")toOwn+=num(p.amount);else toMgr+=num(p.amount)})});
+  const flow={toMgr:r2(toMgr),toOwn:r2(toOwn),ownerTotal:r2(toOwn+hand)};
+  return {from,to,list,tot:t,old:r2(old),flow,exps,byCat,expTotal,profit:t.total-expTotal,deaths,hand,cust:custody(),
     outstanding:r2(sum(S.sales,s=>calc(s).rem)),buyers:byBuyer(list).sort((a,b)=>b.total-a.total),oc:openCycle()};
 }
 function renderReport(){
@@ -873,8 +882,13 @@ function renderReport(){
    <div class="stat"><span>محصّل نقداً / تحويل</span><b class="num">${fmt(t.cash)} / ${fmt(t.bank)}</b></div>
    <div class="stat bad"><span>لم يُسدَّد من مبيعات الفترة</span><b class="num">${fmt(t.rem)}</b></div>
    <div class="stat"><span>نافق الفترة</span><b class="num">${fmt(R.deaths)}</b></div>
-   <div class="stat"><span>مسلّم للمالك</span><b class="num">${fmt(R.hand)}</b></div>
-   ${R.old>0?`<div class="stat"><span>تحصيلات من مديونيات سابقة</span><b class="num">${fmt(R.old)}</b></div>`:""}`;
+   ${R.old>0?`<div class="stat"><span>تحصيلات من مديونيات سابقة</span><b class="num">${fmt(R.old)}</b></div>`:""}
+   <div class="stat" style="grid-column:1/-1;background:none;border:0;padding:6px 0 0"><b style="font-size:15px">الفلوس راحت فين في الفترة دي</b></div>
+   <div class="stat"><span>استلمه مدير المزرعة من المشترين</span><b class="num">${fmt(R.flow.toMgr)}</b></div>
+   <div class="stat"><span>استلمه المالك مباشرة من المشترين</span><b class="num">${fmt(R.flow.toOwn)}</b></div>
+   <div class="stat"><span>سلّمه المدير للمالك</span><b class="num">${fmt(R.hand)}</b></div>
+   <div class="stat good"><span>إجمالي اللي وصل المالك</span><b class="num">${fmt(R.flow.ownerTotal)}</b></div>
+   <div class="stat hero" style="grid-column:1/-1"><span>مع مدير المزرعة دلوقتي (العهدة)</span><b class="num">${fmt(r2(R.cust.cash+R.cust.bank))}</b></div>`;
   $("#r-exp").innerHTML=R.expTotal?table(["البند",{t:"المبلغ (درهم)",n:1}],CATS.filter(c=>R.byCat[c]).map(c=>`<tr><td>${c}</td><td class="n">${fmt(R.byCat[c])}</td></tr>`).join(""),`<tfoot><tr><td>الإجمالي</td><td class="n">${fmt(R.expTotal)}</td></tr></tfoot>`):`<div class="list"><div class="empty">لا توجد مصاريف في هذه الفترة.</div></div>`;
   $("#r-buyers").innerHTML=R.buyers.length?table(["المشتري",{t:"الكمية",n:1},{t:"الإجمالي",n:1},{t:"نقداً",n:1},{t:"تحويل",n:1},{t:"لم يسدد",n:1}],R.buyers.map(o=>`<tr><td>${esc(o.buyer)}</td><td class="n">${fmt(o.qty)}</td><td class="n">${fmt(o.total)}</td><td class="n">${fmt(o.cash)}</td><td class="n">${fmt(o.bank)}</td><td class="n">${fmt(o.rem)}</td></tr>`).join("")):`<div class="list"><div class="empty">لا توجد مبيعات في هذه الفترة.</div></div>`;
   $("#r-detail").innerHTML=R.list.length?table(["التاريخ","المشتري",{t:"الكمية",n:1},{t:"السعر",n:1},{t:"الإجمالي",n:1},{t:"نقداً",n:1},{t:"تحويل",n:1},{t:"لم يسدد",n:1}],R.list.map(s=>{const c=calc(s);return `<tr class="click" data-kind="sales" data-id="${esc(s.id)}"><td class="n">${dShow(s.date)}</td><td>${esc(s.buyer)}</td><td class="n">${fmt(s.qty)}</td><td class="n">${fmt(s.price)}</td><td class="n">${fmt(c.total)}</td><td class="n">${fmt(c.cash)}</td><td class="n">${fmt(c.bank)}</td><td class="n">${fmt(c.rem)}</td></tr>`}).join(""),`<tfoot><tr><td colspan="2">الإجمالي</td><td class="n">${fmt(t.qty)}</td><td></td><td class="n">${fmt(t.total)}</td><td class="n">${fmt(t.cash)}</td><td class="n">${fmt(t.bank)}</td><td class="n">${fmt(t.rem)}</td></tr></tfoot>`):"";
@@ -893,6 +907,7 @@ table{border-collapse:collapse;width:100%;margin-bottom:14px}th,td{border:1px so
 <div class="sum"><div>عدد الدجاج المباع: <b>${fmt(t.qty)}</b></div><div>إجمالي المبيعات: <b>${fmt(t.total)}</b> درهم</div><div>إجمالي المصاريف: <b>${fmt(R.expTotal)}</b> درهم</div>
 <div>الفرق (مبيعات − مصاريف): <b>${fmt(r2(R.profit))}</b> درهم</div><div>محصّل نقداً: <b>${fmt(t.cash)}</b> · تحويل: <b>${fmt(t.bank)}</b></div><div>لم يُسدَّد من مبيعات الفترة: <b>${fmt(t.rem)}</b> درهم</div>
 <div>نافق الفترة: <b>${fmt(R.deaths)}</b></div><div>مسلّم للمالك: <b>${fmt(R.hand)}</b> درهم</div><div>تحصيلات من مديونيات سابقة: <b>${fmt(R.old)}</b> درهم</div></div>
+<h3>الفلوس راحت فين في الفترة</h3><div class="sum"><div>استلمه مدير المزرعة من المشترين: <b>${fmt(R.flow.toMgr)}</b> درهم</div><div>استلمه المالك مباشرة: <b>${fmt(R.flow.toOwn)}</b> درهم</div><div>سلّمه المدير للمالك: <b>${fmt(R.hand)}</b> درهم</div><div>إجمالي اللي وصل المالك: <b>${fmt(R.flow.ownerTotal)}</b> درهم</div></div>
 <h3>عهدة مدير المزرعة حتى تاريخه</h3><div class="sum"><div>كاش: <b>${fmt(R.cust.cash)}</b> درهم</div><div>في حسابه البنكي: <b>${fmt(R.cust.bank)}</b> درهم</div><div>الإجمالي: <b>${fmt(r2(R.cust.cash+R.cust.bank))}</b> درهم</div></div>
 ${k?`<h3>الدورة الحالية: ${esc(R.oc.name)} (من ${dShow(R.oc.startDate)})</h3><div class="sum"><div>صوص داخل: <b>${fmt(k.inB)}</b></div><div>نافق: <b>${fmt(k.dead)}</b> (${fmt(r2(k.mort))}%)</div><div>مباع: <b>${fmt(k.sold)}</b> · المفروض في العنبر: <b>${fmt(k.remain)}</b></div><div>تكاليف الدورة: <b>${fmt(k.cost)}</b></div><div>مبيعات الدورة: <b>${fmt(k.revenue)}</b></div><div>الربح حتى الآن: <b>${fmt(r2(k.profit))}</b></div></div>`:""}
 <h3>المبيعات</h3><table><thead><tr><th>التاريخ</th><th>المشتري</th><th>الكمية</th><th>سعر الواحدة</th><th>الإجمالي</th><th>نقداً</th><th>تحويل بنكي</th><th>مقاصة</th><th>لم يسدد</th><th>ملاحظات</th></tr></thead>
@@ -948,7 +963,7 @@ function saleHTML(s){
   const c=calc(s),pays=s.payments||[];
   return shell("إيصال بيع دواجن",`التاريخ ${dShow(s.date)}`,
   `<div class="sum"><div>المشتري: <b>${esc(s.buyer)}</b></div><div>الكمية: <b>${fmt(s.qty)}</b> دجاجة</div><div>سعر الدجاجة: <b>${fmt(s.price)}</b> درهم</div><div>الإجمالي: <b>${fmt(c.total)}</b> درهم</div><div>المدفوع: <b>${fmt(c.paid)}</b> درهم</div><div>المتبقي: <b>${fmt(c.rem)}</b> درهم</div></div>
-  <h3>الدفعات</h3><table><thead><tr><th>التاريخ</th><th>الطريقة</th><th>المبلغ</th></tr></thead><tbody>${pays.map(p=>`<tr><td>${dShow(p.date)}</td><td>${PM[p.method]||"نقداً"}</td><td>${fmt(p.amount)}</td></tr>`).join("")||'<tr><td colspan="3">لم يُسدَّد شيء</td></tr>'}</tbody></table>
+  <h3>الدفعات</h3><table><thead><tr><th>التاريخ</th><th>الطريقة</th><th>المبلغ</th></tr></thead><tbody>${pays.map(p=>`<tr><td>${dShow(p.date)}</td><td>${PM[p.method]||"نقداً"}${p.to==="owner"?" (للمالك)":""}</td><td>${fmt(p.amount)}</td></tr>`).join("")||'<tr><td colspan="3">لم يُسدَّد شيء</td></tr>'}</tbody></table>
   ${s.notes?`<p>ملاحظات: ${esc(s.notes)}</p>`:""}`,"البائع");
 }
 /* render a document's HTML offscreen and save it as an A4 PDF, breaking pages between rows */
@@ -1039,7 +1054,7 @@ function drawSheet(){
 function drawSaleSheet(){
   const s=S.sales.find(x=>x.id===sheet.id);if(!s){closeSheet();return}
   const c=calc(s),ro=isLocked(s),dis=ro?"disabled":"";
-  const pays=(s.payments||[]).map((p,i)=>`<div class="pay"><span class="num">${dShow(p.date)} · ${PM[p.method]||"نقداً"}</span><span class="row-actions"><b class="num">${aed(p.amount)}</b>${ro?"":`<button class="x" data-del-pay="${i}" type="button">حذف</button>`}</span></div>`).join("")||'<p class="sub">لا توجد دفعات مسجلة.</p>';
+  const pays=(s.payments||[]).map((p,i)=>`<div class="pay"><span class="num">${dShow(p.date)} · ${PM[p.method]||"نقداً"}${p.to==="owner"?" · للمالك":""}</span><span class="row-actions"><b class="num">${aed(p.amount)}</b>${ro?"":`<button class="x" data-del-pay="${i}" type="button">حذف</button>`}</span></div>`).join("")||'<p class="sub">لا توجد دفعات مسجلة.</p>';
   $("#sheetRoot").innerHTML=`<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog" aria-modal="true" aria-label="تفاصيل البيع">
     <div class="row-actions" style="justify-content:space-between"><h3>${esc(s.buyer)} ${chip(c.st)}</h3><div class="row-actions"><button class="btn ghost sm" id="s-pdf" type="button">إيصال PDF</button><button class="btn ghost" id="s-close" type="button">إغلاق</button></div></div>
     <p class="sub">${esc(cycleName(s.cycleId))}</p>
@@ -1055,7 +1070,8 @@ function drawSaleSheet(){
     ${ro?'<p class="sub">هذه العملية للعرض فقط.</p>':`<div class="card panel" style="padding:12px;gap:10px"><b>تسجيل دفعة جديدة</b>
       <div class="grid"><label class="f">التاريخ<input type="date" id="p-date" value="${today()}"></label>
       <label class="f">المبلغ<input type="number" id="p-amt" step="0.01" min="0" value="${c.rem>0?c.rem:""}" inputmode="decimal"></label>
-      <label class="f">الطريقة<select id="p-m"><option value="cash">نقداً</option><option value="bank">تحويل بنكي</option><option value="offset">مقاصة</option></select></label></div>
+      <label class="f">الطريقة<select id="p-m"><option value="cash">نقداً</option><option value="bank">تحويل بنكي</option><option value="offset">مقاصة</option></select></label>
+      <label class="f">وصلت لمين<select id="p-to"><option value="manager">مدير المزرعة</option><option value="owner">المالك مباشرة</option></select></label></div>
       <div><button class="btn ghost" id="p-add" type="button">إضافة الدفعة</button></div></div>
     <div class="row-actions"><button class="btn" id="s-save" type="button">حفظ التعديلات</button><button class="btn ghost" id="s-del" type="button" style="color:var(--bad)">حذف البيع</button></div>
     ${sheet.confirm?`<div class="confirm"><span>سيُحذف هذا البيع ودفعاته نهائياً. هل أنت متأكد؟</span><div class="row-actions"><button class="btn danger" id="s-del-yes" type="button">نعم، احذف</button><button class="btn ghost" id="s-del-no" type="button">تراجع</button></div></div>`:""}`}
@@ -1068,7 +1084,7 @@ function drawSaleSheet(){
   $("#s-save").addEventListener("click",()=>{const buyer=$("#s-buyer").value.trim();if(!buyer||num($("#s-qty").value)<=0){toast("أكمل البيانات");return}
     updDoc("sales",s.id,{date:$("#s-date").value||s.date,buyer,qty:num($("#s-qty").value),price:num($("#s-price").value),notes:$("#s-notes").value.trim()},"تم حفظ التعديلات")});
   $("#p-add").addEventListener("click",()=>{const a=num($("#p-amt").value);if(a<=0){toast("أدخل مبلغ الدفعة");return}
-    updDoc("sales",s.id,{payments:[...(cur().payments||[]),{date:$("#p-date").value||today(),amount:r2(a),method:$("#p-m").value}]},"تم تسجيل الدفعة")});
+    updDoc("sales",s.id,{payments:[...(cur().payments||[]),Object.assign({date:$("#p-date").value||today(),amount:r2(a),method:$("#p-m").value},$("#p-to").value==="owner"&&$("#p-m").value!=="offset"?{to:"owner"}:{})]},"تم تسجيل الدفعة")});
   $$("[data-del-pay]").forEach(b=>b.addEventListener("click",()=>{const i=+b.dataset.delPay;updDoc("sales",s.id,{payments:(cur().payments||[]).filter((_,j)=>j!==i)},"تم حذف الدفعة")}));
   $("#s-del").addEventListener("click",()=>{sheet.confirm=true;drawSheet()});
   const y=$("#s-del-yes");if(y){y.addEventListener("click",()=>delDoc("sales",s.id,"تم حذف البيع"));$("#s-del-no").addEventListener("click",()=>{sheet.confirm=false;drawSheet()})}
