@@ -359,6 +359,7 @@ a{color:var(--accent)}
         <label class="f">من<input type="date" id="r-from"></label>
         <label class="f">إلى<input type="date" id="r-to"></label>
         <label class="f">العميل (اختياري)<select id="r-buyer"><option value="">كل العملاء</option></select></label>
+        <label class="f">كشف التحصيلات حسب المستلم (اختياري)<select id="r-recv"><option value="">— التقرير العادي —</option><option value="owner">اللي دفعوا للمالك مباشرة</option><option value="manager">اللي دفعوا لمدير المزرعة</option><option value="all">كل التحصيلات (الاتنين)</option></select></label>
       </div>
       <div class="seg" id="r-quick">
         <button type="button" data-d="7" aria-pressed="false">آخر أسبوع</button>
@@ -368,6 +369,7 @@ a{color:var(--accent)}
       </div>
     </div>
     <div class="stats" id="r-stats"></div>
+    <div id="r-pays-w" hidden><h2 style="margin-bottom:8px" id="r-pays-h"></h2><div id="r-pays"></div></div>
     <div id="r-stmt-w" hidden><h2 style="margin-bottom:8px" id="r-stmt-h"></h2><div id="r-stmt"></div></div>
     <div id="r-exp-w"><h2 style="margin-bottom:8px">المصاريف حسب البند</h2><div id="r-exp"></div></div>
     <div id="r-buyers-w"><h2 style="margin-bottom:8px">المبيعات حسب المشتري</h2><div id="r-buyers"></div></div>
@@ -836,6 +838,22 @@ function setRange(kind){
 $("#r-quick").addEventListener("click",e=>{const b=e.target.closest("button");if(b)setRange(b.dataset.d)});
 ["#r-from","#r-to"].forEach(s=>$(s).addEventListener("input",()=>{segPick("#r-quick","d","");renderReport()}));
 $("#r-buyer").addEventListener("change",renderReport);
+$("#r-recv").addEventListener("change",renderReport);
+const RECV_T={owner:"تحصيلات وصلت للمالك مباشرة",manager:"تحصيلات وصلت لمدير المزرعة",all:"كل التحصيلات"};
+function paysData(){
+  const from=$("#r-from").value||"0000",to=$("#r-to").value||"9999",buyer=$("#r-buyer").value.trim(),k=$("#r-recv").value;
+  const rows=[];S.sales.forEach(s=>{if(buyer&&String(s.buyer).trim()!==buyer)return;(s.payments||[]).forEach(p=>{if(p.method==="offset"||p.date<from||p.date>to)return;const t=p.to==="owner"?"owner":"manager";if(k!=="all"&&t!==k)return;rows.push({date:p.date,buyer:s.buyer,saleDate:s.date,qty:s.qty,m:p.method,to:t,amount:num(p.amount),id:s.id})})});
+  rows.sort((a,b)=>a.date.localeCompare(b.date)||String(a.buyer).localeCompare(String(b.buyer)));
+  return {from,to,buyer,k,rows,total:r2(sum(rows,x=>x.amount)),cash:r2(sum(rows.filter(x=>x.m!=="bank"),x=>x.amount)),bank:r2(sum(rows.filter(x=>x.m==="bank"),x=>x.amount)),own:r2(sum(rows.filter(x=>x.to==="owner"),x=>x.amount)),mgr:r2(sum(rows.filter(x=>x.to!=="owner"),x=>x.amount))};
+}
+function paysTitle(P){return RECV_T[P.k]+(P.buyer?" – "+P.buyer:"")}
+function paysHTML(P){
+  const head=`<tr><th>تاريخ الدفع</th><th>المشتري</th><th>تاريخ البيع</th><th>الطريقة</th>${P.k==="all"?"<th>وصلت لـ</th>":""}<th>المبلغ</th></tr>`;
+  const body=P.rows.map(x=>`<tr><td>${dShow(x.date)}</td><td>${esc(x.buyer)}</td><td>${dShow(x.saleDate)}</td><td>${PM[x.m]||"نقداً"}</td>${P.k==="all"?`<td>${TO_NAME[x.to]}</td>`:""}<td>${fmt(x.amount)}</td></tr>`).join("")||`<tr><td colspan="6">لا توجد تحصيلات في الفترة</td></tr>`;
+  return shell(paysTitle(P),`من ${dShow(P.from)} إلى ${dShow(P.to)}`,`<div class="sum"><div>عدد الدفعات: <b>${P.rows.length}</b></div><div>نقداً: <b>${fmt(P.cash)}</b> · تحويل: <b>${fmt(P.bank)}</b></div><div>الإجمالي: <b>${fmt(P.total)}</b> درهم</div>${P.k==="all"?`<div>وصل المالك: <b>${fmt(P.own)}</b></div><div>وصل مدير المزرعة: <b>${fmt(P.mgr)}</b></div>`:""}</div><table><thead>${head}</thead><tbody>${body}</tbody><tfoot><tr><td colspan="${P.k==="all"?5:4}">الإجمالي</td><td>${fmt(P.total)}</td></tr></tfoot></table>`);
+}
+function paysCSV(P){const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"',L=[[paysTitle(P),P.from,P.to].map(q).join(","),["تاريخ الدفع","المشتري","تاريخ البيع","الطريقة","وصلت لـ","المبلغ"].map(q).join(",")];
+  P.rows.forEach(x=>L.push([x.date,x.buyer,x.saleDate,PM[x.m]||"نقداً",TO_NAME[x.to],x.amount].map(q).join(",")));L.push(["","","","","الإجمالي",P.total].map(q).join(","));return "\ufeff"+L.join("\r\n")}
 function statement(buyer,from,to){
   const mine=S.sales.filter(s=>String(s.buyer).trim()===buyer);let open=0;const mv=[];
   mine.forEach(s=>{const c=calc(s);if(s.date<from)open+=c.total;else if(s.date<=to)mv.push({date:s.date,d:`بيع ${fmt(s.qty)} دجاجة × ${fmt(s.price)}`,dr:c.total,cr:0,o:0,qty:num(s.qty)});
@@ -867,7 +885,13 @@ function reportData(){
     outstanding:r2(sum(S.sales,s=>calc(s).rem)),buyers:byBuyer(list).sort((a,b)=>b.total-a.total),oc:openCycle()};
 }
 function renderReport(){
-  const R=reportData(),t=R.tot,buyer=$("#r-buyer").value.trim();
+  const R=reportData(),t=R.tot,buyer=$("#r-buyer").value.trim(),recv=$("#r-recv").value;
+  $("#r-pays-w").hidden=!recv;
+  if(recv){const P=paysData();$("#r-stmt-w").hidden=$("#r-exp-w").hidden=$("#r-buyers-w").hidden=$("#r-detail-w").hidden=true;
+    $("#r-pays-h").textContent=paysTitle(P);
+    $("#r-stats").innerHTML=`<div class="stat"><span>عدد الدفعات</span><b class="num">${P.rows.length}</b></div><div class="stat"><span>نقداً / تحويل</span><b class="num">${fmt(P.cash)} / ${fmt(P.bank)}</b></div>${recv==="all"?`<div class="stat"><span>وصل المالك</span><b class="num">${fmt(P.own)}</b></div><div class="stat"><span>وصل مدير المزرعة</span><b class="num">${fmt(P.mgr)}</b></div>`:""}<div class="stat hero" style="grid-column:1/-1"><span>الإجمالي (درهم)</span><b class="num">${fmt(P.total)}</b></div>`;
+    $("#r-pays").innerHTML=P.rows.length?table(["تاريخ الدفع","المشتري","الطريقة",...(recv==="all"?["وصلت لـ"]:[]),{t:"المبلغ",n:1}],P.rows.map(x=>`<tr class="click" data-kind="sales" data-id="${esc(x.id)}"><td class="n">${dShow(x.date)}</td><td>${esc(x.buyer)}</td><td>${PM[x.m]||"نقداً"}</td>${recv==="all"?`<td>${TO_NAME[x.to]}</td>`:""}<td class="n">${fmt(x.amount)}</td></tr>`).join(""),`<tfoot><tr><td colspan="${recv==="all"?4:3}">الإجمالي</td><td class="n">${fmt(P.total)}</td></tr></tfoot>`):`<div class="list"><div class="empty">لا توجد تحصيلات بالشروط دي في الفترة.</div></div>`;
+    bindOpen($("#r-pays"));return}
   $("#r-stmt-w").hidden=!buyer;$("#r-exp-w").hidden=!!buyer;$("#r-buyers-w").hidden=!!buyer;$("#r-detail-w").hidden=!!buyer;
   if(buyer){const st=statement(buyer,R.from,R.to);
     $("#r-stmt-h").textContent="كشف حساب: "+buyer;
@@ -999,11 +1023,11 @@ async function pdfFrom(html,filename){
   }catch(e){toast("تعذّر إنشاء الـ PDF")}finally{host.remove()}
 }
 const safeName=s=>String(s).replace(/[\\/:*?"<>|]+/g,"-");
-$("#r-pdf").addEventListener("click",()=>{const b=$("#r-buyer").value.trim(),R=reportData();if(b){pdfFrom(stmtHTML(statement(b,R.from,R.to)),safeName(`كشف-حساب-${b}-${R.from}-الى-${R.to}.pdf`));return}pdfFrom(reportHTML(R),`كشف-الدواجن-${R.from}-الى-${R.to}.pdf`)});
+$("#r-pdf").addEventListener("click",()=>{if($("#r-recv").value){const P=paysData();pdfFrom(paysHTML(P),safeName(paysTitle(P)+`-${P.from}-الى-${P.to}.pdf`));return}const b=$("#r-buyer").value.trim(),R=reportData();if(b){pdfFrom(stmtHTML(statement(b,R.from,R.to)),safeName(`كشف-حساب-${b}-${R.from}-الى-${R.to}.pdf`));return}pdfFrom(reportHTML(R),`كشف-الدواجن-${R.from}-الى-${R.to}.pdf`)});
 $("#k-pdf").addEventListener("click",()=>pdfFrom(custodyHTML(),`كشف-العهدة-${today()}.pdf`));
 $("#d-pdf").addEventListener("click",()=>pdfFrom(debtsHTML(),`كشف-المديونيات-${today()}.pdf`));
-$("#r-html").addEventListener("click",()=>{const b=$("#r-buyer").value.trim(),R=reportData();if(b){save(safeName(`كشف-حساب-${b}-${R.from}-الى-${R.to}.html`),stmtHTML(statement(b,R.from,R.to)));return}save(`كشف-الدواجن-${R.from}-الى-${R.to}.html`,reportHTML(R))});
-$("#r-csv").addEventListener("click",()=>{const b=$("#r-buyer").value.trim(),R=reportData();if(b){save(safeName(`كشف-حساب-${b}-${R.from}-الى-${R.to}.csv`),stmtCSV(statement(b,R.from,R.to)));return}save(`الدواجن-${R.from}-الى-${R.to}.csv`,reportCSV(R))});
+$("#r-html").addEventListener("click",()=>{if($("#r-recv").value){const P=paysData();save(safeName(paysTitle(P)+`-${P.from}-الى-${P.to}.html`),paysHTML(P));return}const b=$("#r-buyer").value.trim(),R=reportData();if(b){save(safeName(`كشف-حساب-${b}-${R.from}-الى-${R.to}.html`),stmtHTML(statement(b,R.from,R.to)));return}save(`كشف-الدواجن-${R.from}-الى-${R.to}.html`,reportHTML(R))});
+$("#r-csv").addEventListener("click",()=>{if($("#r-recv").value){const P=paysData();save(safeName(paysTitle(P)+`-${P.from}-الى-${P.to}.csv`),paysCSV(P));return}const b=$("#r-buyer").value.trim(),R=reportData();if(b){save(safeName(`كشف-حساب-${b}-${R.from}-الى-${R.to}.csv`),stmtCSV(statement(b,R.from,R.to)));return}save(`الدواجن-${R.from}-الى-${R.to}.csv`,reportCSV(R))});
 
 /* ---------- sheets ---------- */
 const SPEC={
