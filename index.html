@@ -80,6 +80,8 @@ input[type=number]{direction:ltr;text-align:right}
   .rec .c-line{display:block;grid-column:1;color:var(--muted);font-size:.85rem}
   .rec .c-total{grid-column:2;justify-self:end;font-weight:700}
   .rec .c-rem{grid-column:1/-1;font-size:.85rem}.rec .c-rem:empty{display:none}}
+.ai-dot{position:absolute;top:2px;left:34px;width:12px;height:12px;border-radius:50%;background:#E24B4A;border:2px solid #fff}
+.sup-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}.sup-item.new{border-color:var(--bad)}.sup-item .rp{background:var(--accent-soft);border-radius:8px;padding:6px 10px}
 .ai-fab{position:fixed;left:calc(14px + env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);padding:5px 14px 5px 5px;font:600 .9rem var(--f-body);cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.22)}
 .ai-av{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#E9DFC9;color:#6B4E1F;display:grid;place-items:center;font:700 1.1rem var(--f-display);flex:0 0 auto;border:2px solid #fff}
 .ai-panel{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:25;width:min(420px,calc(100vw - 24px));height:min(620px,calc(100dvh - 90px));background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden}
@@ -186,9 +188,9 @@ a{color:var(--accent)}
 </style>
 </head>
 <body>
-<button class="ai-fab" id="ai-fab" type="button" hidden aria-label="اسأل العزب"><span class="ai-av" id="ai-av1">ع</span><span class="lbl">اسأل العزب</span></button>
+<button class="ai-fab" id="ai-fab" type="button" hidden aria-label="اسأل العزب"><span class="ai-av" id="ai-av1">ع</span><span class="lbl">اسأل العزب</span><span class="ai-dot" id="ai-dot" hidden></span></button>
 <div class="ai-panel" id="ai-panel" hidden role="dialog" aria-label="اسأل العزب">
-  <div class="ai-head"><span class="ai-av" id="ai-av2">ع</span><b>اسأل العزب</b><button class="btn sm ghost" id="ai-new" type="button">محادثة جديدة</button><button class="btn sm ghost" id="ai-close" type="button" aria-label="تصغير" title="تصغير (المحادثة مش هتتمسح)" style="font-size:1.2rem;line-height:1;min-width:38px">−</button></div>
+  <div class="ai-head"><span class="ai-av" id="ai-av2">ع</span><b>اسأل العزب</b><button class="btn sm ghost" id="ai-sup" type="button" title="كلّم محمد">🛟 دعم</button><button class="btn sm ghost" id="ai-new" type="button">محادثة جديدة</button><button class="btn sm ghost" id="ai-close" type="button" aria-label="تصغير" title="تصغير (المحادثة مش هتتمسح)" style="font-size:1.2rem;line-height:1;min-width:38px">−</button></div>
   <div class="ai-msgs" id="ai-msgs" aria-live="polite"></div>
   <div class="ai-chips" id="ai-chips"></div>
   <form class="ai-in" id="ai-form"><textarea id="ai-text" rows="1" placeholder="اسأل أو اطلب حاجة..."></textarea><button class="btn" type="submit" id="ai-send">إرسال</button></form>
@@ -429,6 +431,7 @@ a{color:var(--accent)}
 
   <!-- USERS (owner only) -->
   <section class="panel" data-panel="users" hidden>
+    <div class="card panel" id="sup-admin"><b>رسايل الدعم <span class="chip no" id="sup-count" hidden></span></b><div id="sup-list" class="panel" style="gap:8px"><p class="sub">مفيش رسايل.</p></div></div>
     <div><h2>المستخدمين والصلاحيات</h2><p class="sub">أضف إيميل Google لأي شخص عشان يقدر يدخل التطبيق. أي حد مش في القايمة مش هيقدر يشوف أي بيانات.</p></div>
     <form id="m-form" class="card panel" autocomplete="off">
       <div class="grid">
@@ -1388,7 +1391,8 @@ const AI_TOOLS={
   propose_sale(a){const m=aiMatch(a.buyer);if(!m.name&&m.names&&m.names.length)return {error:"ambiguous_name_ask_user_to_choose",candidates:m.names};return aiCard("sale",Object.assign({},a,{buyer:m.name||String(a.buyer||"").trim(),isNew:!m.name}))},
   propose_death(a){return aiCard("death",a)},
   propose_expense(a){return aiCard("expense",a)},
-  propose_handover(a){return aiCard("handover",a)}
+  propose_handover(a){return aiCard("handover",a)},
+  contact_support(a){supCard(a&&a.message||"");return {status:"support_card_shown"}}
 };
 function aiDecls(S_){const s=S_.string,n=S_.number,o=S_.object,per={from:s({description:"YYYY-MM-DD"}),to:s({description:"YYYY-MM-DD"})};
   const d=[{name:"summary",description:"Totals for a period: sales, collections, who received money (manager/owner), handovers, manager custody now, expenses by category, profit, dead birds, outstanding debts. Omit dates for all time.",parameters:o({properties:per,optionalProperties:["from","to"]})},
@@ -1398,6 +1402,7 @@ function aiDecls(S_){const s=S_.string,n=S_.number,o=S_.object,per={from:s({desc
   {name:"top_buyers",description:"Customers ranked by sales in a period.",parameters:o({properties:Object.assign({limit:n()},per),optionalProperties:["limit","from","to"]})},
   {name:"customers",description:"All known customer names and the family list."},
   {name:"open_statement",description:"Open a customer's account statement on screen; set pdf true to also download it as PDF.",parameters:o({properties:Object.assign({name:s(),pdf:S_.boolean()},per),optionalProperties:["pdf","from","to"]})},
+  {name:"contact_support",description:"Show the user a card to contact Mohamed (the app owner / technical support) via WhatsApp or an in-app message. Use when the user wants to talk to Mohamed, a human, support, or reports a problem with the app. message: a short summary of their issue in Arabic.",parameters:o({properties:{message:s()},optionalProperties:["message"]})},
   {name:"open_report",description:"Open the farm report for a period on screen; set pdf true to also download it as PDF.",parameters:o({properties:Object.assign({pdf:S_.boolean()},per),optionalProperties:["pdf","from","to"]})}];
   if(canWrite!==false)d.push(
   {name:"propose_sale",description:"Prepare a new sale for the user to confirm on a card. method: cash|bank|mixed|credit. For mixed give cash and bank amounts. to: manager|owner (who received the money, default manager). Nothing is saved until the user presses confirm.",parameters:o({properties:{date:s({description:"YYYY-MM-DD"}),buyer:s(),qty:n(),price:n({description:"price per bird AED"}),method:s(),cash:n(),bank:n(),to:s(),notes:s()},optionalProperties:["date","cash","bank","to","notes"]})},
@@ -1412,6 +1417,7 @@ function aiSys(){return `إنت «العزب»، مساعد جوه تطبيق «
 - لو الاسم مش واضح أو له أكتر من احتمال، اسأل المستخدم يختار من الأسماء اللي رجعت.
 - التواريخ: «الشهر ده» من أول الشهر لحد النهارده، «الأسبوع ده» آخر 7 أيام، «من البداية» من غير تواريخ.
 - التسجيل: استخدم أدوات propose_* بس. هي بتعرض كارت للمستخدم يأكد عليه، ومفيش حاجة بتتحفظ قبل التأكيد. بعد ما تجهز الكارت قوله «راجع الكارت ودوس تأكيد». لو ناقص معلومة أساسية (الكمية أو السعر أو طريقة الدفع) اسأل عليها الأول.
+- لو المستخدم عايز يكلم محمد أو الدعم الفني أو عنده مشكلة في التطبيق، استخدم contact_support.
 - إنت ما تقدرش تمسح أو تعدّل عمليات قديمة. لو اتطلب منك، قول للمستخدم يعملها من «السجل».
 - اكتب الأرقام بفواصل الآلاف. ما تستخدمش جداول Markdown ولا نجوم.${canWrite===false?"\n- المستخدم ده مشاهد، فما تعرضش عليه تسجيل أي حاجة.":""}`}
 function aiTimeout(p,ms,stage){return Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error("TIMEOUT:"+(stage||"reply"))),ms))])}
@@ -1478,8 +1484,47 @@ let aiNewT=null;$("#ai-new").addEventListener("click",()=>{const b=$("#ai-new");
 $("#ai-form").addEventListener("submit",e=>{e.preventDefault();const t=$("#ai-text").value;$("#ai-text").value="";aiSend(t)});
 $("#ai-text").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#ai-form").requestSubmit()}});
 
+/* ---------- support: WhatsApp + in-app messages ---------- */
+const SUP_WA="971501275088";let supMine=[],supAll=[];
+const supSeen=()=>{try{return JSON.parse(localStorage.getItem("supSeen")||"[]")}catch(e){return []}};
+const supMarkSeen=ids=>{try{localStorage.setItem("supSeen",JSON.stringify([...new Set([...supSeen(),...ids])].slice(-200)))}catch(e){}};
+function supWa(text){return "https://wa.me/"+SUP_WA+"?text="+encodeURIComponent(`السلام عليكم يا محمد، أنا ${me} من تطبيق مبيعات الدواجن.${text?"\n"+text:""}`)}
+function supUnread(){const seen=supSeen();return supMine.filter(m=>m.reply&&!seen.includes(m.id+":"+(m.repliedAt||"")))}
+function supBadge(){const n=supUnread().length;$("#ai-dot").hidden=!n;
+  if(isOwner){const k=supAll.filter(m=>!m.reply).length;$("#sup-count").hidden=!k;$("#sup-count").textContent=k+" جديدة";$("#tab-users").textContent="المستخدمين"+(k?` (${k})`:"")}}
+function supCard(prefill){
+  const box=document.createElement("div");box.className="ai-card";
+  const mine=supMine.slice().sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||"")).slice(0,5);
+  box.innerHTML=`<b>كلّم محمد (الدعم الفني)</b>
+    <a class="btn sm" target="_blank" rel="noopener" href="${supWa(prefill||"")}" style="text-align:center;text-decoration:none">💬 كلّمه على واتساب</a>
+    <span class="sub">أو ابعتله رسالة من هنا، ويرد عليك جوه التطبيق:</span>
+    <textarea rows="2" placeholder="اكتب مشكلتك أو سؤالك...">${esc(prefill||"")}</textarea>
+    <div class="row-actions"><button class="btn sm" type="button">إرسال لمحمد</button></div>
+    ${mine.length?`<span class="sub">رسايلك السابقة:</span>`+mine.map(m=>`<div class="sup-item"><span>${esc(m.text)}</span><span class="sub">${esc((m.createdAt||"").slice(0,16).replace("T"," "))}</span>${m.reply?`<div class="rp"><b>رد محمد:</b> ${esc(m.reply)}</div>`:'<span class="sub">لسه ما اتردّش عليها</span>'}</div>`).join(""):""}`;
+  const ta=box.querySelector("textarea"),bt=box.querySelector("button");
+  bt.addEventListener("click",async()=>{const t=ta.value.trim();if(!t){toast("اكتب الرسالة الأول");return}bt.disabled=true;
+    try{const now=new Date().toISOString();const w=db.collection("support").add({from:me,text:t,createdAt:now});await Promise.race([w,new Promise(r=>setTimeout(r,2500))]);
+      bt.closest(".row-actions").innerHTML='<span class="chip ok">اتبعتت لمحمد ✓</span>';ta.disabled=true}catch(e){bt.disabled=false;toast("ما اتبعتتش. جرّب تاني")}});
+  $("#ai-msgs").appendChild(box);box.scrollIntoView({block:"end"});
+  supMarkSeen(supUnread().map(m=>m.id+":"+(m.repliedAt||"")));supBadge();
+}
+function renderSupport(){
+  const L=supAll.slice().sort((a,b)=>(!!a.reply-!!b.reply)||(b.createdAt||"").localeCompare(a.createdAt||""));
+  $("#sup-list").innerHTML=L.length?L.map(m=>`<div class="sup-item ${m.reply?"":"new"}" data-sid="${esc(m.id)}"><div><b>${esc(m.from)}</b> <span class="sub">${esc((m.createdAt||"").slice(0,16).replace("T"," "))}</span></div><div>${esc(m.text)}</div>
+    ${m.reply?`<div class="rp"><b>ردّك:</b> ${esc(m.reply)}</div>`:""}
+    <div class="row-actions"><input placeholder="${m.reply?"تعديل الرد...":"اكتب ردّك..."}" style="flex:1;min-width:160px"><button class="btn sm" type="button" data-act="reply">${m.reply?"تعديل الرد":"إرسال الرد"}</button><button class="btn sm ghost" type="button" data-act="del">حذف</button></div></div>`).join(""):'<p class="sub">مفيش رسايل.</p>';
+  $$("#sup-list .sup-item").forEach(el=>{const id=el.dataset.sid;
+    el.querySelector('[data-act="reply"]').addEventListener("click",()=>{const v=el.querySelector("input").value.trim();if(!v){toast("اكتب الرد");return}db.collection("support").doc(id).update({reply:v,repliedAt:new Date().toISOString()}).catch(()=>toast("ما اتحفظش"));toast("اتبعت الرد")});
+    el.querySelector('[data-act="del"]').addEventListener("click",ev=>{const b=ev.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent="متأكد؟";setTimeout(()=>{delete b.dataset.sure;b.textContent="حذف"},4000);return}db.collection("support").doc(id).delete().catch(()=>toast("ما اتمسحتش"))})});
+}
+function supListen(){
+  if(isOwner)db.collection("support").onSnapshot(sn=>{supAll=sn.docs.map(d=>Object.assign({id:d.id},d.data()));renderSupport();supBadge()},()=>{$("#sup-list").innerHTML='<p class="sub">رسايل الدعم محتاجة تحديث قواعد الصلاحيات في Firebase.</p>'});
+  else db.collection("support").where("from","==",me).onSnapshot(sn=>{supMine=sn.docs.map(d=>Object.assign({id:d.id},d.data()));supBadge()},()=>{});
+}
+$("#ai-sup").addEventListener("click",()=>supCard(""));
+
 function start(){
-  if(started)return;started=true;$("#ai-fab").hidden=false;
+  if(started)return;started=true;supListen();$("#ai-fab").hidden=false;
   applyWrite();
   const done={};
   const timer=setTimeout(()=>showStatus(`لسه بنحمّل البيانات من السيرفر (${Object.keys(done).length}/${COLS.length+1})${NOPERSIST?" ·np":""}. لو الرسالة دي فضلت، اقفل التطبيق وافتحه تاني.`),20000);
