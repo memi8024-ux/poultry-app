@@ -80,6 +80,28 @@ input[type=number]{direction:ltr;text-align:right}
   .rec .c-line{display:block;grid-column:1;color:var(--muted);font-size:.85rem}
   .rec .c-total{grid-column:2;justify-self:end;font-weight:700}
   .rec .c-rem{grid-column:1/-1;font-size:.85rem}.rec .c-rem:empty{display:none}}
+.story{display:flex;flex-direction:column;gap:6px}
+.story .sumtxt{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;line-height:2}
+.story h3{margin:16px 0 0;font-size:1.02rem}.story .hint{margin:0 0 6px;font-size:.8rem;color:var(--muted)}
+.treewrap{overflow-x:auto;padding:4px 0 8px}
+.tree,.tree ul{list-style:none;margin:0;padding:0;display:flex;justify-content:center;direction:ltr}
+.tree ul{padding-top:16px;position:relative}.tn{direction:rtl}
+.tree li{position:relative;padding:16px 3px 0;display:flex;flex-direction:column;align-items:center;flex:1}
+.tree li::before,.tree li::after{content:"";position:absolute;top:0;width:50%;height:16px;border-top:1px solid var(--muted)}
+.tree li::before{right:50%}.tree li::after{left:50%;border-left:1px solid var(--muted)}
+.tree li:only-child::before,.tree li:only-child::after{display:none}.tree li:only-child{padding-top:0}
+.tree li:first-child::before,.tree li:last-child::after{border:0}.tree li:last-child::before{border-right:1px solid var(--muted)}
+.tree li>ul::before{content:"";position:absolute;top:0;left:50%;height:16px;border-left:1px solid var(--muted)}
+.tree>li{padding-top:0}.tree>li::before,.tree>li::after{display:none}
+.tn{border-radius:8px;padding:7px 8px;text-align:center;min-width:88px;border:1px solid var(--line);background:var(--surface);font:inherit;color:var(--ink)}
+.tn b{display:block;font-size:1rem;font-variant-numeric:tabular-nums}.tn span{font-size:.74rem;display:block;line-height:1.35}
+button.tn{cursor:pointer}button.tn:hover{outline:2px solid var(--accent)}
+.tn.m{background:#E1F5EE;border-color:#0F6E56;color:#085041}.tn.o{background:#EEEDFE;border-color:#534AB7;color:#3C3489}
+.tn.r{background:var(--bad-soft);border-color:var(--bad);color:var(--bad)}.tn.ok{background:var(--ok-soft);border-color:var(--ok);color:var(--ok)}
+@media (prefers-color-scheme:dark){.tn.m{background:#085041;border-color:#5DCAA5;color:#E1F5EE}.tn.o{background:#3C3489;border-color:#AFA9EC;color:#EEEDFE}}
+.tlegend{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:.78rem;color:var(--muted)}.tlegend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-inline-end:4px;vertical-align:-1px}
+.tfoot{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px}.tfoot .tn{min-width:160px}
+@media (max-width:560px){.tn{min-width:64px;padding:6px 4px}.tn b{font-size:.88rem}.tn span{font-size:.68rem}.tree li{padding-left:1px;padding-right:1px}}
 .stats{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
 .stat span{display:block;font-size:.8rem;color:var(--muted)}.stat b{font-size:1.25rem}
@@ -368,6 +390,7 @@ a{color:var(--accent)}
         <button type="button" data-d="all" aria-pressed="false">من البداية</button>
       </div>
     </div>
+    <div class="story" id="r-story"></div>
     <div class="stats" id="r-stats"></div>
     <div id="r-pays-w" hidden><h2 style="margin-bottom:8px" id="r-pays-h"></h2><div id="r-pays"></div></div>
     <div id="r-stmt-w" hidden><h2 style="margin-bottom:8px" id="r-stmt-h"></h2><div id="r-stmt"></div></div>
@@ -892,9 +915,80 @@ function reportData(){
   return {from,to,list,tot:t,old:r2(old),flow,exps,byCat,expTotal,profit:t.total-expTotal,deaths,hand,cust:custody(),
     outstanding:r2(sum(S.sales,s=>calc(s).rem)),buyers:byBuyer(list).sort((a,b)=>b.total-a.total),oc:openCycle()};
 }
+/* ---------- report story: summary, trees, chart ---------- */
+const tnode=(cls,val,label,act)=>act?`<button type="button" class="tn ${cls}" data-act="${act}"><b>${val}</b><span>${label}</span></button>`:`<div class="tn ${cls}"><b>${val}</b><span>${label}</span></div>`;
+const tli=(n,kids)=>`<li>${n}${kids&&kids.length?`<ul>${kids.slice().reverse().join("")}</ul>`:""}</li>`;
+const ttree=(n,kids)=>`<div class="treewrap"><ul class="tree">${tli(n,kids)}</ul></div>`;
+function storyData(R){
+  let mgr=0,own=0;R.list.forEach(s=>(s.payments||[]).forEach(p=>{if(p.method==="offset")return;if(p.to==="owner")own+=num(p.amount);else mgr+=num(p.amount)}));
+  const t=R.tot,paid=r2(t.cash+t.bank+t.off),expPaid=r2(sum(R.exps.filter(x=>x.method!=="credit"),x=>x.total));
+  const left=r2(mgr-R.hand-expPaid),custNow=r2(R.cust.cash+R.cust.bank);
+  const cyc=S.cycles.filter(c=>(c.startDate||"")<=R.to&&(S.sales.some(x=>x.cycleId===c.id&&x.date>=R.from&&x.date<=R.to)||S.deaths.some(x=>x.cycleId===c.id&&x.date>=R.from&&x.date<=R.to)||(c.startDate>=R.from)));
+  let birds=null;if(cyc.length){const ids=new Set(cyc.map(c=>c.id)),chicks=sum(cyc,c=>c.chicks),sold=sum(S.sales.filter(x=>ids.has(x.cycleId)),x=>x.qty),dead=sum(S.deaths.filter(x=>ids.has(x.cycleId)),x=>x.count);birds={names:cyc.map(c=>c.name).join("، "),chicks,sold,dead,left:chicks-sold-dead}}
+  return {mgr:r2(mgr),own:r2(own),off:t.off,paid,expPaid,left,custNow,ownerTotal:r2(own+R.hand),birds,perCost:t.qty?R.expTotal/t.qty:0,perProfit:t.qty?R.profit/t.qty:0};
+}
+const pct=(a,b)=>b?(Math.round(a/b*1000)/10)+"%":"0%";
+function chartData(R){
+  let from=R.from,to=R.to;const ds=[...R.list.map(s=>s.date),...S.sales.flatMap(s=>(s.payments||[]).map(p=>p.date))].filter(d=>d&&d>=from&&d<=to).sort();
+  if(!ds.length)return null;if(from==="0000")from=ds[0];if(to==="9999")to=ds[ds.length-1];
+  const D=x=>new Date(x+"T00:00:00"),days=Math.round((D(to)-D(from))/864e5)+1,weekly=days<=120,b={};
+  const key=d=>weekly?Math.floor((D(d)-D(from))/864e5/7):d.slice(0,7);
+  const lab=k=>weekly?dShow(new Date(D(from).getTime()+k*7*864e5).toISOString().slice(0,10)).slice(0,5):k.slice(5,7)+"/"+k.slice(2,4);
+  const add=(d,f,v)=>{const k=key(d);(b[k]=b[k]||{s:0,c:0})[f]+=v};
+  R.list.forEach(s=>add(s.date,"s",calc(s).total));
+  const buyer=$("#r-buyer").value.trim();
+  S.sales.forEach(s=>{if(buyer&&String(s.buyer).trim()!==buyer)return;(s.payments||[]).forEach(p=>{if(p.method!=="offset"&&p.date>=from&&p.date<=to)add(p.date,"c",num(p.amount))})});
+  let keys=Object.keys(b);if(weekly){const n=Math.max(...keys.map(Number))+1;keys=[...Array(n).keys()].map(String)}else{keys=[];let y=+from.slice(0,4),m=+from.slice(5,7);const ey=+to.slice(0,4),em=+to.slice(5,7);while(y<ey||(y===ey&&m<=em)){keys.push(y+"-"+String(m).padStart(2,"0"));m++;if(m>12){m=1;y++}}}
+  return {weekly,rows:keys.map(k=>({l:lab(weekly?+k:k),s:r2((b[k]||{}).s||0),c:r2((b[k]||{}).c||0)}))};
+}
+function chartSVG(C,pdf){
+  const W=680,H=250,L=48,B=36,T=12,n=C.rows.length,max=Math.max(1,...C.rows.map(r=>Math.max(r.s,r.c))),step=Math.pow(10,Math.floor(Math.log10(max))),top=Math.ceil(max/step)*step;
+  const gw=(W-L-8)/n,bw=Math.min(22,gw*0.36),y=v=>T+(H-T-B)*(1-v/top);
+  const c1=pdf?"#B4B2A9":"var(--line)",c2=pdf?"#2E6A4C":"var(--accent)",tx=pdf?"#333":"var(--muted)";
+  let g="";for(let i=0;i<=4;i++){const v=top*i/4,yy=y(v);g+=`<line x1="${L}" x2="${W-4}" y1="${yy}" y2="${yy}" stroke="${tx}" stroke-opacity=".18"/><text x="${L-6}" y="${yy+4}" font-size="11" text-anchor="end" fill="${tx}">${v>=1000?Math.round(v/100)/10+"k":v}</text>`}
+  const every=Math.ceil(n/12);
+  C.rows.forEach((r,i)=>{const cx=W-8-gw*(i+0.5);g+=`<rect x="${cx}" y="${y(r.s)}" width="${bw}" height="${H-B-y(r.s)}" rx="3" fill="${c1}"><title>مبيعات ${fmt(r.s)}</title></rect><rect x="${cx-bw-2}" y="${y(r.c)}" width="${bw}" height="${H-B-y(r.c)}" rx="3" fill="${c2}"><title>اتحصّل ${fmt(r.c)}</title></rect>`;
+    if(i%every===0)g+=`<text x="${cx}" y="${H-B+16}" font-size="11" text-anchor="middle" fill="${tx}">${r.l}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="المبيعات والتحصيل ${C.weekly?"أسبوعياً":"شهرياً"}" style="width:100%;max-width:760px;height:auto;direction:ltr;display:block;margin:0 auto">${g}</svg>`;
+}
+function storyHTML(R,pdf){
+  const t=R.tot,X=storyData(R),sell=t.qty;
+  const sumtxt=`في الفترة دي اتباع <b>${fmt(sell)}</b> دجاجة بـ <b>${fmt(t.total)}</b> درهم. اتحصّل منهم <b>${fmt(X.paid)}</b>${t.rem>0?` وفاضل <b style="color:${pdf?"#B23A2E":"var(--bad)"}">${fmt(t.rem)}</b> على العملاء`:" ومفيش حاجة متأخرة"}. وصل المالك <b>${fmt(X.ownerTotal)}</b>، ومع مدير المزرعة دلوقتي <b>${fmt(X.custNow)}</b>.${R.expTotal?` المصاريف <b>${fmt(R.expTotal)}</b>، و${R.profit>=0?"صافي الربح":"الخسارة"} <b>${fmt(Math.abs(r2(R.profit)))}</b> درهم${sell?`، يعني <b>${fmt(r2(Math.abs(X.perProfit)))}</b> درهم في الدجاجة`:""}.`:" مفيش مصاريف متسجلة في الفترة دي، فالربح هيظهر لما تتسجل."}${R.old>0?` واتحصّل كمان <b>${fmt(R.old)}</b> من مبيعات قبل الفترة.`:""}${R.deaths?` نفق <b>${fmt(R.deaths)}</b> دجاجة.`:""}`;
+  const a=act=>pdf?"":act;
+  const mgrKids=[tnode("o",fmt(R.hand),"سلّمه للمالك",a("hand")),tnode("",fmt(X.expPaid),"مصاريف اندفعت",a("exp")),tnode(X.left<0?"r":"m",fmt(X.left),"باقي من فلوس الفترة",a("cust"))].map(n=>tli(n));
+  const paidKids=[tli(tnode("o",fmt(X.own),"وصل المالك مباشرة",a("own"))),tli(tnode("m",fmt(X.mgr),"وصل مدير المزرعة",a("mgr")),mgrKids)];
+  if(X.off>0)paidKids.push(tli(tnode("",fmt(X.off),"مقاصة (مش فلوس)")));
+  const money=ttree(tnode("",fmt(t.total),"إجمالي المبيعات"),[tli(tnode("r",fmt(t.rem),"لم يُسدَّد",a("unpaid"))),tli(tnode("",fmt(X.paid),"اتحصّل"),paidKids)]);
+  const moneyFoot=`<div class="tfoot">${tnode("o",fmt(X.ownerTotal),`إجمالي اللي وصل المالك (${fmt(X.own)} + ${fmt(R.hand)})`)}${tnode("m",fmt(X.custNow),"عهدة المدير الحقيقية دلوقتي",a("custody"))}</div>`;
+  const legend=`<div class="tlegend"><span><i style="background:#1D9E75"></i>مدير المزرعة</span><span><i style="background:#7F77DD"></i>المالك</span><span><i style="background:#B23A2E"></i>متأخر</span></div>`;
+  const cats=CATS.filter(c=>R.byCat[c]).map(c=>tli(tnode("",fmt(R.byCat[c]),c,a("exp"))));
+  const profit=R.expTotal?ttree(tnode("",fmt(t.total),"المبيعات"),[tli(tnode("r",fmt(R.expTotal),"المصاريف",a("exp")),cats),tli(tnode(R.profit>=0?"ok":"r",fmt(r2(R.profit)),R.profit>=0?"صافي الربح":"خسارة"),sell?[tli(tnode("",fmt(r2(X.perCost)),"تكلفة الدجاجة")),tli(tnode(R.profit>=0?"ok":"r",fmt(r2(X.perProfit)),"ربح الدجاجة"))]:[])]):`<p class="hint">مفيش مصاريف متسجلة في الفترة دي. لما تسجّل المصاريف (صوص، أعلاف، أدوية...) هيظهر هنا الربح وتكلفة الدجاجة.</p>`;
+  const B=X.birds;
+  const birds=B?ttree(tnode("",fmt(B.chicks),"صوص دخل المزرعة"),[tli(tnode("ok",fmt(B.sold),`اتباع (${pct(B.sold,B.chicks)})`)),tli(tnode("r",fmt(B.dead),`نافق (${pct(B.dead,B.chicks)})`)),tli(tnode(B.left<0?"r":"m",fmt(B.left),B.left<0?"مباع أكتر من المسجل!":"باقي في المزرعة"))])+`<p class="hint" style="text-align:center">حسب: ${esc(B.names)}</p>`:`<p class="hint">الجزء ده بيشتغل لما تبدأ تسجّل الدورات من تاب «الدورات» (تاريخ دخول الصوص وعدده). وقتها هيظهر هنا: دخل كام صوص، اتباع كام، نفق كام، وباقي كام في المزرعة.</p>`;
+  const C=chartData(R);
+  const chart=C?chartSVG(C,pdf)+`<div class="tlegend"><span><i style="background:${pdf?"#B4B2A9":"var(--line)"}"></i>المبيعات</span><span><i style="background:${pdf?"#2E6A4C":"var(--accent)"}"></i>اتحصّل</span></div>`:`<p class="hint">مفيش حركة في الفترة دي.</p>`;
+  return `<div class="sumtxt">${sumtxt}</div>
+<h3>١. الفلوس راحت فين؟</h3>${pdf?"":'<p class="hint">دوس على أي مربع ملوّن عشان تشوف تفاصيله.</p>'}${money}${moneyFoot}${legend}${pdf?"":`<div id="r-tree-detail"></div>`}
+<h3>٢. كسبنا كام؟</h3>${profit}
+<h3>٣. الدجاج راح فين؟</h3>${birds}
+<h3>٤. المبيعات والتحصيل ${C&&!C.weekly?"شهر بشهر":"أسبوع بأسبوع"}</h3>${chart}`;
+}
+function treeDetail(act,R){
+  const box=$("#r-tree-detail");if(!box)return;const from=R.from,to=R.to,inP=d=>d>=from&&d<=to;
+  if(act==="own"||act==="mgr"){$("#r-recv").value=act==="own"?"owner":"manager";renderReport();window.scrollTo({top:$("#r-stats").getBoundingClientRect().top+scrollY-120,behavior:"smooth"});return}
+  if(act==="exp"){$("#r-exp-w").scrollIntoView({behavior:"smooth",block:"start"});return}
+  if(act==="custody"){setTab("custody");return}
+  let h="";
+  if(act==="unpaid"){const rows=byBuyer(R.list).filter(o=>o.rem>0).sort((a,b)=>b.rem-a.rem);h=`<b>العملاء اللي عليهم فلوس من مبيعات الفترة</b>`+(rows.length?table(["العميل",{t:"عليه",n:1}],rows.map(o=>`<tr><td>${esc(o.buyer)}</td><td class="n">${fmt(o.rem)}</td></tr>`).join("")):'<p class="sub">مفيش.</p>')+`<button class="btn sm ghost" type="button" id="td-debts">افتح المديونيات</button>`}
+  if(act==="hand"){const rows=byDate(S.handovers.filter(x=>inP(x.date))).reverse();h=`<b>تسليمات المدير للمالك في الفترة</b>`+(rows.length?table(["التاريخ","الطريقة",{t:"المبلغ",n:1}],rows.map(x=>`<tr class="click" data-kind="handovers" data-id="${esc(x.id)}"><td class="n">${dShow(x.date)}</td><td>${esc(PM[x.method]||"نقداً")}</td><td class="n">${fmt(x.amount)}</td></tr>`).join("")):'<p class="sub">مفيش تسليمات متسجلة. سجّلها من «تسجيل» ← «تسليم نقدية».</p>')}
+  if(act==="cust"){h=`<b>باقي من فلوس الفترة مع المدير</b><p class="sub">ده اللي وصل المدير من مبيعات الفترة، ناقص اللي سلّمه للمالك، ناقص المصاريف اللي اندفعت في الفترة. العهدة الحقيقية (من أول ما بدأ الحساب) في مربع «عهدة المدير الحقيقية دلوقتي».</p>`}
+  box.innerHTML=`<div class="card panel" style="margin-top:8px">${h}<div><button class="btn sm ghost" type="button" id="td-close">إغلاق</button></div></div>`;
+  $("#td-close").addEventListener("click",()=>box.innerHTML="");const d=$("#td-debts");if(d)d.addEventListener("click",()=>setTab("debts"));bindOpen(box);
+}
+
 function renderReport(){
   const R=reportData(),t=R.tot,buyer=$("#r-buyer").value.trim(),recv=$("#r-recv").value;
-  $("#r-pays-w").hidden=!recv;
+  $("#r-pays-w").hidden=!recv;$("#r-story").hidden=!!(recv||buyer);$("#r-stats").hidden=!(recv||buyer);
   if(recv){const P=paysData();$("#r-stmt-w").hidden=$("#r-exp-w").hidden=$("#r-buyers-w").hidden=$("#r-detail-w").hidden=true;
     $("#r-pays-h").textContent=paysTitle(P);
     $("#r-stats").innerHTML=`<div class="stat"><span>عدد الدفعات</span><b class="num">${P.rows.length}</b></div><div class="stat"><span>نقداً / تحويل</span><b class="num">${fmt(P.cash)} / ${fmt(P.bank)}</b></div>${recv==="all"?`<div class="stat"><span>وصل المالك</span><b class="num">${fmt(P.own)}</b></div><div class="stat"><span>وصل مدير المزرعة</span><b class="num">${fmt(P.mgr)}</b></div>`:""}<div class="stat hero" style="grid-column:1/-1"><span>الإجمالي (درهم)</span><b class="num">${fmt(P.total)}</b></div>`;
@@ -906,21 +1000,8 @@ function renderReport(){
     $("#r-stats").innerHTML=st.known?`<div class="stat"><span>رصيد أول المدة</span><b class="num">${fmt(st.open)}</b></div><div class="stat"><span>دجاج اشتراه في الفترة</span><b class="num">${fmt(st.qty)}</b></div><div class="stat"><span>مشتريات الفترة (درهم)</span><b class="num">${fmt(st.dr)}</b></div><div class="stat"><span>دفعه في الفترة (درهم)</span><b class="num">${fmt(st.cr)}</b></div><div class="stat ${st.close>0?"bad":"good"}"><span>الرصيد المستحق عليه</span><b class="num">${fmt(st.close)}</b></div>`:"";
     $("#r-stmt").innerHTML=st.known?stmtTable(st):`<div class="list"><div class="empty">لا توجد عمليات لهذا العميل.</div></div>`;
     $("#r-detail").innerHTML="";return}
-  $("#r-stats").innerHTML=`
-   <div class="stat"><span>عدد الدجاج المباع</span><b class="num">${fmt(t.qty)}</b></div>
-   <div class="stat"><span>إجمالي المبيعات (درهم)</span><b class="num">${fmt(t.total)}</b></div>
-   <div class="stat"><span>إجمالي المصاريف (درهم)</span><b class="num">${fmt(R.expTotal)}</b></div>
-   <div class="stat ${R.profit<0?"bad":"good"}"><span>الفرق (مبيعات − مصاريف)</span><b class="num">${fmt(r2(R.profit))}</b></div>
-   <div class="stat"><span>محصّل نقداً / تحويل</span><b class="num">${fmt(t.cash)} / ${fmt(t.bank)}</b></div>
-   <div class="stat bad"><span>لم يُسدَّد من مبيعات الفترة</span><b class="num">${fmt(t.rem)}</b></div>
-   <div class="stat"><span>نافق الفترة</span><b class="num">${fmt(R.deaths)}</b></div>
-   ${R.old>0?`<div class="stat"><span>تحصيلات من مديونيات سابقة</span><b class="num">${fmt(R.old)}</b></div>`:""}
-   <div class="stat" style="grid-column:1/-1;background:none;border:0;padding:6px 0 0"><b style="font-size:15px">الفلوس راحت فين في الفترة دي</b></div>
-   <div class="stat"><span>استلمه مدير المزرعة من المشترين</span><b class="num">${fmt(R.flow.toMgr)}</b></div>
-   <div class="stat"><span>استلمه المالك مباشرة من المشترين</span><b class="num">${fmt(R.flow.toOwn)}</b></div>
-   <div class="stat"><span>سلّمه المدير للمالك</span><b class="num">${fmt(R.hand)}</b></div>
-   <div class="stat good"><span>إجمالي اللي وصل المالك</span><b class="num">${fmt(R.flow.ownerTotal)}</b></div>
-   <div class="stat hero" style="grid-column:1/-1"><span>مع مدير المزرعة دلوقتي (العهدة)</span><b class="num">${fmt(r2(R.cust.cash+R.cust.bank))}</b></div>`;
+  $("#r-stats").innerHTML="";$("#r-story").innerHTML=storyHTML(R,false);
+  $$("#r-story [data-act]").forEach(b=>b.addEventListener("click",()=>treeDetail(b.dataset.act,R)));
   $("#r-exp").innerHTML=R.expTotal?table(["البند",{t:"المبلغ (درهم)",n:1}],CATS.filter(c=>R.byCat[c]).map(c=>`<tr><td>${c}</td><td class="n">${fmt(R.byCat[c])}</td></tr>`).join(""),`<tfoot><tr><td>الإجمالي</td><td class="n">${fmt(R.expTotal)}</td></tr></tfoot>`):`<div class="list"><div class="empty">لا توجد مصاريف في هذه الفترة.</div></div>`;
   $("#r-buyers").innerHTML=R.buyers.length?table(["المشتري",{t:"الكمية",n:1},{t:"الإجمالي",n:1},{t:"نقداً",n:1},{t:"تحويل",n:1},{t:"لم يسدد",n:1}],R.buyers.map(o=>`<tr><td>${esc(o.buyer)}</td><td class="n">${fmt(o.qty)}</td><td class="n">${fmt(o.total)}</td><td class="n">${fmt(o.cash)}</td><td class="n">${fmt(o.bank)}</td><td class="n">${fmt(o.rem)}</td></tr>`).join("")):`<div class="list"><div class="empty">لا توجد مبيعات في هذه الفترة.</div></div>`;
   $("#r-detail").innerHTML=R.list.length?table(["التاريخ","المشتري",{t:"الكمية",n:1},{t:"السعر",n:1},{t:"الإجمالي",n:1},{t:"نقداً",n:1},{t:"تحويل",n:1},{t:"لم يسدد",n:1}],R.list.map(s=>{const c=calc(s);return `<tr class="click" data-kind="sales" data-id="${esc(s.id)}"><td class="n">${dShow(s.date)}</td><td>${esc(s.buyer)}</td><td class="n">${fmt(s.qty)}</td><td class="n">${fmt(s.price)}</td><td class="n">${fmt(c.total)}</td><td class="n">${fmt(c.cash)}</td><td class="n">${fmt(c.bank)}</td><td class="n">${fmt(c.rem)}</td></tr>`}).join(""),`<tfoot><tr><td colspan="2">الإجمالي</td><td class="n">${fmt(t.qty)}</td><td></td><td class="n">${fmt(t.total)}</td><td class="n">${fmt(t.cash)}</td><td class="n">${fmt(t.bank)}</td><td class="n">${fmt(t.rem)}</td></tr></tfoot>`):"";
@@ -934,8 +1015,18 @@ function reportHTML(R){
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف مشروع الدواجن ${dShow(R.from)} - ${dShow(R.to)}</title>
 <style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#000;font-size:13px}h1,h2{text-align:center;margin:4px 0}h1{font-size:18px}h2{font-size:16px}h3{font-size:14px;margin:18px 0 6px}.p{text-align:center;margin:6px 0 16px}
 table{border-collapse:collapse;width:100%;margin-bottom:14px}th,td{border:1px solid #000;padding:5px 7px;text-align:center}th{background:#eee}tfoot td{font-weight:bold;background:#f4f4f4}.nt{text-align:right;font-size:11px}
+.sumtxt{border:1px solid #999;border-radius:6px;padding:8px 10px;line-height:2;margin-bottom:6px}.hint{font-size:11px;color:#555}.treewrap{padding:4px 0 8px}
+.tree,.tree ul{list-style:none;margin:0;padding:0;display:flex;justify-content:center;direction:ltr}.tn{direction:rtl}.tree ul{padding-top:14px;position:relative}
+.tree li{position:relative;padding:14px 3px 0;display:flex;flex-direction:column;align-items:center;flex:1}
+.tree li::before,.tree li::after{content:"";position:absolute;top:0;width:50%;height:14px;border-top:1px solid #777}.tree li::before{right:50%}.tree li::after{left:50%;border-left:1px solid #777}
+.tree li:only-child::before,.tree li:only-child::after{display:none}.tree li:only-child{padding-top:0}.tree li:first-child::before,.tree li:last-child::after{border:0}.tree li:last-child::before{border-right:1px solid #777}
+.tree li>ul::before{content:"";position:absolute;top:0;left:50%;height:14px;border-left:1px solid #777}.tree>li{padding-top:0}.tree>li::before,.tree>li::after{display:none}
+.tn{border-radius:6px;padding:5px 6px;text-align:center;min-width:80px;border:1px solid #999;background:#fff}.tn b{display:block;font-size:13px}.tn span{font-size:10px;display:block}
+.tn.m{background:#E1F5EE;border-color:#0F6E56;color:#085041}.tn.o{background:#EEEDFE;border-color:#534AB7;color:#3C3489}.tn.r{background:#F7DEDA;border-color:#B23A2E;color:#B23A2E}.tn.ok{background:#DDF0E3;border-color:#2E7D4F;color:#2E7D4F}
+.tfoot{display:flex;gap:10px;justify-content:center;margin-top:6px}.tfoot .tn{min-width:150px}.tlegend{display:flex;gap:12px;justify-content:center;font-size:11px;color:#444}.tlegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-left:4px}
 .sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px}.sum div{border:1px solid #000;padding:6px 8px}.sig{display:flex;justify-content:space-between;margin-top:40px}.sig div{width:40%;border-top:1px solid #000;padding-top:6px;text-align:center}</style></head><body>
 ${LOGO_IMG}<h1>مشروع الدواجن</h1><h2>${FARM}</h2><p class="p">كشف الفترة من ${dShow(R.from)} إلى ${dShow(R.to)}</p>
+${storyHTML(R,true)}<h3>الأرقام بالتفصيل</h3>
 <div class="sum"><div>عدد الدجاج المباع: <b>${fmt(t.qty)}</b></div><div>إجمالي المبيعات: <b>${fmt(t.total)}</b> درهم</div><div>إجمالي المصاريف: <b>${fmt(R.expTotal)}</b> درهم</div>
 <div>الفرق (مبيعات − مصاريف): <b>${fmt(r2(R.profit))}</b> درهم</div><div>محصّل نقداً: <b>${fmt(t.cash)}</b> · تحويل: <b>${fmt(t.bank)}</b></div><div>لم يُسدَّد من مبيعات الفترة: <b>${fmt(t.rem)}</b> درهم</div>
 <div>نافق الفترة: <b>${fmt(R.deaths)}</b></div><div>مسلّم للمالك: <b>${fmt(R.hand)}</b> درهم</div><div>تحصيلات من مديونيات سابقة: <b>${fmt(R.old)}</b> درهم</div></div>
