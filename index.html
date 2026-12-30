@@ -188,7 +188,7 @@ a{color:var(--accent)}
 <body>
 <button class="ai-fab" id="ai-fab" type="button" hidden aria-label="اسأل العزب"><span class="ai-av" id="ai-av1">ع</span><span class="lbl">اسأل العزب</span></button>
 <div class="ai-panel" id="ai-panel" hidden role="dialog" aria-label="اسأل العزب">
-  <div class="ai-head"><span class="ai-av" id="ai-av2">ع</span><b>اسأل العزب</b><button class="btn sm ghost" id="ai-new" type="button">محادثة جديدة</button><button class="btn sm ghost" id="ai-close" type="button" aria-label="إغلاق">✕</button></div>
+  <div class="ai-head"><span class="ai-av" id="ai-av2">ع</span><b>اسأل العزب</b><button class="btn sm ghost" id="ai-new" type="button">محادثة جديدة</button><button class="btn sm ghost" id="ai-close" type="button" aria-label="تصغير" title="تصغير (المحادثة مش هتتمسح)" style="font-size:1.2rem;line-height:1;min-width:38px">−</button></div>
   <div class="ai-msgs" id="ai-msgs" aria-live="polite"></div>
   <div class="ai-chips" id="ai-chips"></div>
   <form class="ai-in" id="ai-form"><textarea id="ai-text" rows="1" placeholder="اسأل أو اطلب حاجة..."></textarea><button class="btn" type="submit" id="ai-send">إرسال</button></form>
@@ -1472,7 +1472,9 @@ function aiReset(){aiChat=null;$("#ai-msgs").innerHTML="";const h=document.creat
   h.innerHTML=`<img src="alazab-full.jpg?v=1" alt="العزب" onerror="this.remove()"><div class="ai-m b">أهلاً! أنا العزب 👋 اسألني عن المبيعات أو العملاء أو العهدة${canWrite===false?"":"، أو قولّي أسجّلك بيع أو مصروف أو نافق أو تسليم"}.</div>`;$("#ai-msgs").appendChild(h);aiChipsShow()}
 $("#ai-fab").addEventListener("click",()=>{$("#ai-panel").hidden=false;$("#ai-fab").hidden=true;if(!$("#ai-msgs").children.length)aiReset();setTimeout(()=>$("#ai-text").focus(),50)});
 $("#ai-close").addEventListener("click",()=>{$("#ai-panel").hidden=true;$("#ai-fab").hidden=false});
-$("#ai-new").addEventListener("click",aiReset);
+let aiNewT=null;$("#ai-new").addEventListener("click",()=>{const b=$("#ai-new");
+  if(b.dataset.sure){clearTimeout(aiNewT);delete b.dataset.sure;b.textContent="محادثة جديدة";b.classList.remove("danger");aiReset();return}
+  b.dataset.sure="1";b.textContent="متأكد؟ دوس تاني";aiNewT=setTimeout(()=>{delete b.dataset.sure;b.textContent="محادثة جديدة"},4000)});
 $("#ai-form").addEventListener("submit",e=>{e.preventDefault();const t=$("#ai-text").value;$("#ai-text").value="";aiSend(t)});
 $("#ai-text").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#ai-form").requestSubmit()}});
 
