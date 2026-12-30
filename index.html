@@ -928,29 +928,6 @@ function storyData(R){
   return {mgr:r2(mgr),own:r2(own),off:t.off,paid,expPaid,left,custNow,ownerTotal:r2(own+R.hand),birds,perCost:t.qty?R.expTotal/t.qty:0,perProfit:t.qty?R.profit/t.qty:0};
 }
 const pct=(a,b)=>b?(Math.round(a/b*1000)/10)+"%":"0%";
-function chartData(R){
-  let from=R.from,to=R.to;const ds=[...R.list.map(s=>s.date),...S.sales.flatMap(s=>(s.payments||[]).map(p=>p.date))].filter(d=>d&&d>=from&&d<=to).sort();
-  if(!ds.length)return null;if(from==="0000")from=ds[0];if(to==="9999")to=ds[ds.length-1];
-  const D=x=>new Date(x+"T00:00:00"),days=Math.round((D(to)-D(from))/864e5)+1,weekly=days<=120,b={};
-  const key=d=>weekly?Math.floor((D(d)-D(from))/864e5/7):d.slice(0,7);
-  const lab=k=>weekly?dShow(new Date(D(from).getTime()+k*7*864e5).toISOString().slice(0,10)).slice(0,5):k.slice(5,7)+"/"+k.slice(2,4);
-  const add=(d,f,v)=>{const k=key(d);(b[k]=b[k]||{s:0,c:0})[f]+=v};
-  R.list.forEach(s=>add(s.date,"s",calc(s).total));
-  const buyer=$("#r-buyer").value.trim();
-  S.sales.forEach(s=>{if(buyer&&String(s.buyer).trim()!==buyer)return;(s.payments||[]).forEach(p=>{if(p.method!=="offset"&&p.date>=from&&p.date<=to)add(p.date,"c",num(p.amount))})});
-  let keys=Object.keys(b);if(weekly){const n=Math.max(...keys.map(Number))+1;keys=[...Array(n).keys()].map(String)}else{keys=[];let y=+from.slice(0,4),m=+from.slice(5,7);const ey=+to.slice(0,4),em=+to.slice(5,7);while(y<ey||(y===ey&&m<=em)){keys.push(y+"-"+String(m).padStart(2,"0"));m++;if(m>12){m=1;y++}}}
-  return {weekly,rows:keys.map(k=>({l:lab(weekly?+k:k),s:r2((b[k]||{}).s||0),c:r2((b[k]||{}).c||0)}))};
-}
-function chartSVG(C,pdf){
-  const W=680,H=250,L=48,B=36,T=12,n=C.rows.length,max=Math.max(1,...C.rows.map(r=>Math.max(r.s,r.c))),step=Math.pow(10,Math.floor(Math.log10(max))),top=Math.ceil(max/step)*step;
-  const gw=(W-L-8)/n,bw=Math.min(22,gw*0.36),y=v=>T+(H-T-B)*(1-v/top);
-  const c1=pdf?"#B4B2A9":"var(--line)",c2=pdf?"#2E6A4C":"var(--accent)",tx=pdf?"#333":"var(--muted)";
-  let g="";for(let i=0;i<=4;i++){const v=top*i/4,yy=y(v);g+=`<line x1="${L}" x2="${W-4}" y1="${yy}" y2="${yy}" stroke="${tx}" stroke-opacity=".18"/><text x="${L-6}" y="${yy+4}" font-size="11" text-anchor="end" fill="${tx}">${v>=1000?Math.round(v/100)/10+"k":v}</text>`}
-  const every=Math.ceil(n/12);
-  C.rows.forEach((r,i)=>{const cx=W-8-gw*(i+0.5);g+=`<rect x="${cx}" y="${y(r.s)}" width="${bw}" height="${H-B-y(r.s)}" rx="3" fill="${c1}"><title>مبيعات ${fmt(r.s)}</title></rect><rect x="${cx-bw-2}" y="${y(r.c)}" width="${bw}" height="${H-B-y(r.c)}" rx="3" fill="${c2}"><title>اتحصّل ${fmt(r.c)}</title></rect>`;
-    if(i%every===0)g+=`<text x="${cx}" y="${H-B+16}" font-size="11" text-anchor="middle" fill="${tx}">${r.l}</text>`});
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="المبيعات والتحصيل ${C.weekly?"أسبوعياً":"شهرياً"}" style="width:100%;max-width:760px;height:auto;direction:ltr;display:block;margin:0 auto">${g}</svg>`;
-}
 function storyHTML(R,pdf){
   const t=R.tot,X=storyData(R),sell=t.qty;
   const sumtxt=`في الفترة دي اتباع <b>${fmt(sell)}</b> دجاجة بـ <b>${fmt(t.total)}</b> درهم. اتحصّل منهم <b>${fmt(X.paid)}</b>${t.rem>0?` وفاضل <b style="color:${pdf?"#B23A2E":"var(--bad)"}">${fmt(t.rem)}</b> على العملاء`:" ومفيش حاجة متأخرة"}. وصل المالك <b>${fmt(X.ownerTotal)}</b>، ومع مدير المزرعة دلوقتي <b>${fmt(X.custNow)}</b>.${R.expTotal?` المصاريف <b>${fmt(R.expTotal)}</b>، و${R.profit>=0?"صافي الربح":"الخسارة"} <b>${fmt(Math.abs(r2(R.profit)))}</b> درهم${sell?`، يعني <b>${fmt(r2(Math.abs(X.perProfit)))}</b> درهم في الدجاجة`:""}.`:" مفيش مصاريف متسجلة في الفترة دي، فالربح هيظهر لما تتسجل."}${R.old>0?` واتحصّل كمان <b>${fmt(R.old)}</b> من مبيعات قبل الفترة.`:""}${R.deaths?` نفق <b>${fmt(R.deaths)}</b> دجاجة.`:""}`;
@@ -965,13 +942,10 @@ function storyHTML(R,pdf){
   const profit=R.expTotal?ttree(tnode("",fmt(t.total),"المبيعات"),[tli(tnode("r",fmt(R.expTotal),"المصاريف",a("exp")),cats),tli(tnode(R.profit>=0?"ok":"r",fmt(r2(R.profit)),R.profit>=0?"صافي الربح":"خسارة"),sell?[tli(tnode("",fmt(r2(X.perCost)),"تكلفة الدجاجة")),tli(tnode(R.profit>=0?"ok":"r",fmt(r2(X.perProfit)),"ربح الدجاجة"))]:[])]):`<p class="hint">مفيش مصاريف متسجلة في الفترة دي. لما تسجّل المصاريف (صوص، أعلاف، أدوية...) هيظهر هنا الربح وتكلفة الدجاجة.</p>`;
   const B=X.birds;
   const birds=B?ttree(tnode("",fmt(B.chicks),"صوص دخل المزرعة"),[tli(tnode("ok",fmt(B.sold),`اتباع (${pct(B.sold,B.chicks)})`)),tli(tnode("r",fmt(B.dead),`نافق (${pct(B.dead,B.chicks)})`)),tli(tnode(B.left<0?"r":"m",fmt(B.left),B.left<0?"مباع أكتر من المسجل!":"باقي في المزرعة"))])+`<p class="hint" style="text-align:center">حسب: ${esc(B.names)}</p>`:`<p class="hint">الجزء ده بيشتغل لما تبدأ تسجّل الدورات من تاب «الدورات» (تاريخ دخول الصوص وعدده). وقتها هيظهر هنا: دخل كام صوص، اتباع كام، نفق كام، وباقي كام في المزرعة.</p>`;
-  const C=chartData(R);
-  const chart=C?chartSVG(C,pdf)+`<div class="tlegend"><span><i style="background:${pdf?"#B4B2A9":"var(--line)"}"></i>المبيعات</span><span><i style="background:${pdf?"#2E6A4C":"var(--accent)"}"></i>اتحصّل</span></div>`:`<p class="hint">مفيش حركة في الفترة دي.</p>`;
   return `<div class="sumtxt">${sumtxt}</div>
 <h3>١. الفلوس راحت فين؟</h3>${pdf?"":'<p class="hint">دوس على أي مربع ملوّن عشان تشوف تفاصيله.</p>'}${money}${moneyFoot}${legend}${pdf?"":`<div id="r-tree-detail"></div>`}
 <h3>٢. كسبنا كام؟</h3>${profit}
-<h3>٣. الدجاج راح فين؟</h3>${birds}
-<h3>٤. المبيعات والتحصيل ${C&&!C.weekly?"شهر بشهر":"أسبوع بأسبوع"}</h3>${chart}`;
+<h3>٣. الدجاج راح فين؟</h3>${birds}`;
 }
 function treeDetail(act,R){
   const box=$("#r-tree-detail");if(!box)return;const from=R.from,to=R.to,inP=d=>d>=from&&d<=to;
