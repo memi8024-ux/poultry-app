@@ -80,6 +80,20 @@ input[type=number]{direction:ltr;text-align:right}
   .rec .c-line{display:block;grid-column:1;color:var(--muted);font-size:.85rem}
   .rec .c-total{grid-column:2;justify-self:end;font-weight:700}
   .rec .c-rem{grid-column:1/-1;font-size:.85rem}.rec .c-rem:empty{display:none}}
+.ai-fab{position:fixed;left:calc(14px + env(safe-area-inset-left,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:20;display:flex;align-items:center;gap:8px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);padding:5px 14px 5px 5px;font:600 .9rem var(--f-body);cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.22)}
+.ai-av{width:40px;height:40px;border-radius:50%;object-fit:cover;background:#E9DFC9;color:#6B4E1F;display:grid;place-items:center;font:700 1.1rem var(--f-display);flex:0 0 auto;border:2px solid #fff}
+.ai-panel{position:fixed;left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:25;width:min(420px,calc(100vw - 24px));height:min(620px,calc(100dvh - 90px));background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.28);display:flex;flex-direction:column;overflow:hidden}
+.ai-head{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line);background:var(--accent-soft)}.ai-head b{flex:1;font-family:var(--f-display);color:var(--accent);font-size:1.05rem}
+.ai-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.ai-m{max-width:88%;padding:8px 11px;border-radius:14px;line-height:1.7;white-space:pre-wrap;word-break:break-word;font-size:.92rem}
+.ai-m.u{align-self:flex-start;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}
+.ai-m.b{align-self:flex-end;background:var(--sunk);color:var(--ink);border-bottom-left-radius:4px}
+.ai-m.wait{opacity:.7;font-style:italic}
+.ai-card{align-self:stretch;border:1px solid var(--accent);border-radius:12px;padding:10px 12px;background:var(--surface);display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.ai-card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0}.ai-card dt{color:var(--muted)}.ai-card dd{margin:0;font-weight:600}
+.ai-chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 8px}.ai-chips button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 10px;font:inherit;font-size:.8rem;cursor:pointer}
+.ai-in{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}.ai-in textarea{flex:1;resize:none;min-height:42px;max-height:120px;font:inherit}
+@media (max-width:560px){.ai-fab .lbl{display:none}.ai-fab{padding:4px}}
 .story{display:flex;flex-direction:column;gap:6px}
 .story .sumtxt{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;line-height:2}
 .story h3{margin:16px 0 0;font-size:1.02rem}.story .hint{margin:0 0 6px;font-size:.8rem;color:var(--muted)}
@@ -171,6 +185,13 @@ a{color:var(--accent)}
 </style>
 </head>
 <body>
+<button class="ai-fab" id="ai-fab" type="button" hidden aria-label="اسأل العزب"><span class="ai-av" id="ai-av1">ع</span><span class="lbl">اسأل العزب</span></button>
+<div class="ai-panel" id="ai-panel" hidden role="dialog" aria-label="اسأل العزب">
+  <div class="ai-head"><span class="ai-av" id="ai-av2">ع</span><b>اسأل العزب</b><button class="btn sm ghost" id="ai-new" type="button">محادثة جديدة</button><button class="btn sm ghost" id="ai-close" type="button" aria-label="إغلاق">✕</button></div>
+  <div class="ai-msgs" id="ai-msgs" aria-live="polite"></div>
+  <div class="ai-chips" id="ai-chips"></div>
+  <form class="ai-in" id="ai-form"><textarea id="ai-text" rows="1" placeholder="اسأل أو اطلب حاجة..."></textarea><button class="btn" type="submit" id="ai-send">إرسال</button></form>
+</div>
 <div id="gate" class="gate">
   <div class="gate-card">
     <img src="logo.png?v=3" alt="ALQUBAISI – Abu Khalfan Farm">
@@ -1339,8 +1360,112 @@ $("#gate-out").addEventListener("click",async()=>{await auth.signOut();signIn()}
 $("#logout").addEventListener("click",()=>auth.signOut());
 
 let started=false;
+/* ---------- «اسأل العزب»: assistant on Firebase AI Logic (Gemini) ---------- */
+const AI_VER="12.19.0",AI_MODELS=["gemini-2.5-flash","gemini-flash-latest","gemini-2.5-flash-lite"];
+let aiChat=null,aiModelIdx=0,aiBusy=false,aiLib=null;
+(function(){const img=new Image();img.onload=()=>["#ai-av1","#ai-av2"].forEach(sel=>{const el=$(sel);el.outerHTML=`<img class="ai-av" id="${sel.slice(1)}" src="alazab.jpg?v=1" alt="">`});img.src="alazab.jpg?v=1"})();
+function aiMatch(q){q=String(q||"").trim();const ns=buyerNames();if(!q)return {names:[]};if(ns.includes(q))return {name:q};
+  const st=ns.filter(n=>n.startsWith(q+" ")||n.split(/\s+/).includes(q));if(st.length===1)return {name:st[0]};
+  const inc=ns.filter(n=>n.includes(q)||q.includes(n));if(inc.length===1)return {name:inc[0]};if(inc.length>1)return {names:inc};
+  const tk=q.split(/\s+/).filter(w=>w.length>1);const sc=ns.map(n=>({n,k:tk.filter(w=>n.includes(w)).length})).filter(x=>x.k>0).sort((a,b)=>b.k-a.k);
+  if(sc.length&&(sc.length===1||sc[0].k>sc[1].k))return {name:sc[0].n};return {names:sc.slice(0,8).map(x=>x.n)}}
+function aiPeriod(a){return {from:a&&a.from||"0000-01-01",to:a&&a.to||today()}}
+const AI_TOOLS={
+  summary(a){const P=aiPeriod(a);const sv=[$("#r-from").value,$("#r-to").value,$("#r-buyer").value,$("#r-recv").value];
+    $("#r-from").value=P.from;$("#r-to").value=P.to;$("#r-buyer").value="";$("#r-recv").value="";const R=reportData(),X=storyData(R);[$("#r-from").value,$("#r-to").value,$("#r-buyer").value,$("#r-recv").value]=sv;
+    return {from:P.from,to:P.to,birds_sold:R.tot.qty,sales_total_aed:r2(R.tot.total),collected_aed:X.paid,unpaid_from_these_sales_aed:r2(R.tot.rem),received_by_manager_aed:X.mgr,received_by_owner_directly_aed:X.own,handed_manager_to_owner_aed:r2(R.hand),owner_total_received_aed:X.ownerTotal,manager_custody_now_aed:X.custNow,expenses_aed:r2(R.expTotal),expenses_by_category:R.byCat,profit_aed:r2(R.profit),dead_birds:R.deaths,collected_in_period_from_older_sales_aed:R.old,all_customers_outstanding_now_aed:R.outstanding}},
+  customer(a){const m=aiMatch(a.name);if(!m.name)return {error:"name_not_found_or_ambiguous",candidates:m.names};const P=aiPeriod(a),st=statement(m.name,P.from,P.to);
+    const all=S.sales.filter(s=>String(s.buyer).trim()===m.name);return {customer:m.name,from:P.from,to:P.to,opening_balance:st.open,bought_birds:st.qty,bought_aed:r2(st.dr),paid_aed:r2(st.cr),closing_balance_owed_aed:st.close,owed_now_all_time_aed:r2(sum(all,s=>calc(s).rem)),last_moves:st.mv.slice(-12).map(m=>({date:m.date,what:m.d,debit:m.dr,credit:m.cr,balance:r2(m.bal)}))}},
+  debtors(){const o={};S.sales.forEach(s=>{const r=calc(s).rem;if(r>0.004){const b=String(s.buyer).trim();o[b]=r2((o[b]||0)+r)}});return {debtors:Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([name,owed])=>({name,owed_aed:owed})),total_aed:r2(Object.values(o).reduce((x,y)=>x+y,0))}},
+  sales(a){const P=aiPeriod(a);let m=null;if(a.name){m=aiMatch(a.name);if(!m.name)return {error:"name_not_found_or_ambiguous",candidates:m.names}}
+    const L=byDate(S.sales).reverse().filter(s=>s.date>=P.from&&s.date<=P.to&&(!m||String(s.buyer).trim()===m.name)),lim=Math.min(a.limit||25,60);
+    return {count:L.length,birds:sum(L,s=>s.qty),total_aed:r2(sum(L,s=>calc(s).total)),rows:L.slice(0,lim).map(s=>{const c=calc(s);return {date:s.date,buyer:s.buyer,qty:s.qty,price:s.price,total:c.total,paid:c.paid,remaining:c.rem,to_owner:c.own}}),truncated:L.length>lim}},
+  top_buyers(a){const P=aiPeriod(a);return {from:P.from,to:P.to,buyers:byBuyer(S.sales.filter(s=>s.date>=P.from&&s.date<=P.to)).sort((x,y)=>y.total-x.total).slice(0,a.limit||10).map(o=>({name:o.buyer,birds:o.qty,total_aed:r2(o.total),remaining_aed:r2(o.rem)}))}},
+  customers(){return {customers:buyerNames(),family:(settings.family||[])}},
+  open_statement(a){const m=aiMatch(a.name);if(!m.name)return {error:"name_not_found_or_ambiguous",candidates:m.names};const P=aiPeriod(a);$("#r-recv").value="";$("#r-buyer").value=m.name;$("#r-from").value=P.from;$("#r-to").value=P.to;setTab("report");renderReport();if(a.pdf)$("#r-pdf").click();return {done:true,customer:m.name,pdf:!!a.pdf}},
+  open_report(a){const P=aiPeriod(a);$("#r-recv").value="";$("#r-buyer").value="";$("#r-from").value=P.from;$("#r-to").value=P.to;setTab("report");renderReport();if(a.pdf)$("#r-pdf").click();return {done:true,pdf:!!a.pdf}},
+  propose_sale(a){const m=aiMatch(a.buyer);if(!m.name&&m.names&&m.names.length)return {error:"ambiguous_name_ask_user_to_choose",candidates:m.names};return aiCard("sale",Object.assign({},a,{buyer:m.name||String(a.buyer||"").trim(),isNew:!m.name}))},
+  propose_death(a){return aiCard("death",a)},
+  propose_expense(a){return aiCard("expense",a)},
+  propose_handover(a){return aiCard("handover",a)}
+};
+function aiDecls(S_){const s=S_.string,n=S_.number,o=S_.object,per={from:s({description:"YYYY-MM-DD"}),to:s({description:"YYYY-MM-DD"})};
+  const d=[{name:"summary",description:"Totals for a period: sales, collections, who received money (manager/owner), handovers, manager custody now, expenses by category, profit, dead birds, outstanding debts. Omit dates for all time.",parameters:o({properties:per,optionalProperties:["from","to"]})},
+  {name:"customer",description:"One customer's account: what they bought, paid, and owe, with recent moves. Name can be partial.",parameters:o({properties:Object.assign({name:s()},per),optionalProperties:["from","to"]})},
+  {name:"debtors",description:"All customers who still owe money now, largest first."},
+  {name:"sales",description:"List sales rows in a period, optionally for one customer.",parameters:o({properties:Object.assign({name:s(),limit:n()},per),optionalProperties:["name","limit","from","to"]})},
+  {name:"top_buyers",description:"Customers ranked by sales in a period.",parameters:o({properties:Object.assign({limit:n()},per),optionalProperties:["limit","from","to"]})},
+  {name:"customers",description:"All known customer names and the family list."},
+  {name:"open_statement",description:"Open a customer's account statement on screen; set pdf true to also download it as PDF.",parameters:o({properties:Object.assign({name:s(),pdf:S_.boolean()},per),optionalProperties:["pdf","from","to"]})},
+  {name:"open_report",description:"Open the farm report for a period on screen; set pdf true to also download it as PDF.",parameters:o({properties:Object.assign({pdf:S_.boolean()},per),optionalProperties:["pdf","from","to"]})}];
+  if(canWrite!==false)d.push(
+  {name:"propose_sale",description:"Prepare a new sale for the user to confirm on a card. method: cash|bank|mixed|credit. For mixed give cash and bank amounts. to: manager|owner (who received the money, default manager). Nothing is saved until the user presses confirm.",parameters:o({properties:{date:s({description:"YYYY-MM-DD"}),buyer:s(),qty:n(),price:n({description:"price per bird AED"}),method:s(),cash:n(),bank:n(),to:s(),notes:s()},optionalProperties:["date","cash","bank","to","notes"]})},
+  {name:"propose_death",description:"Prepare a dead-birds record for confirmation.",parameters:o({properties:{date:s(),count:n(),notes:s()},optionalProperties:["date","notes"]})},
+  {name:"propose_expense",description:"Prepare an expense for confirmation. category one of: "+CATS.join(" | ")+". method cash|bank|credit.",parameters:o({properties:{date:s(),category:s(),total:n(),supplier:s(),method:s(),notes:s()},optionalProperties:["date","supplier","method","notes"]})},
+  {name:"propose_handover",description:"Prepare a cash handover from the farm manager to the owner for confirmation. method cash|bank.",parameters:o({properties:{date:s(),amount:n(),method:s(),notes:s()},optionalProperties:["date","method","notes"]})});
+  return d}
+function aiSys(){return `إنت «العزب»، مساعد جوه تطبيق «مبيعات الدواجن» لمزرعة أبو خلفان خميس القبيسي. اتكلم بالعامية المصرية، باختصار ووضوح ومن غير مقدمات.
+النهارده ${today()}. المستخدم: ${me} (${isOwner?"المالك":canWrite===false?"مشاهد":"محرر"}). العملة درهم إماراتي. مدير المزرعة اسمه حازم منصور.
+قواعد مهمة:
+- أي رقم أو اسم أو تاريخ لازم ييجي من الأدوات. ممنوع تخمّن أو تحسب من دماغك أرقام مش راجعة من أداة. لو الأداة مش كفاية، قول كده.
+- لو الاسم مش واضح أو له أكتر من احتمال، اسأل المستخدم يختار من الأسماء اللي رجعت.
+- التواريخ: «الشهر ده» من أول الشهر لحد النهارده، «الأسبوع ده» آخر 7 أيام، «من البداية» من غير تواريخ.
+- التسجيل: استخدم أدوات propose_* بس. هي بتعرض كارت للمستخدم يأكد عليه، ومفيش حاجة بتتحفظ قبل التأكيد. بعد ما تجهز الكارت قوله «راجع الكارت ودوس تأكيد». لو ناقص معلومة أساسية (الكمية أو السعر أو طريقة الدفع) اسأل عليها الأول.
+- إنت ما تقدرش تمسح أو تعدّل عمليات قديمة. لو اتطلب منك، قول للمستخدم يعملها من «السجل».
+- اكتب الأرقام بفواصل الآلاف. ما تستخدمش جداول Markdown ولا نجوم.${canWrite===false?"\n- المستخدم ده مشاهد، فما تعرضش عليه تسجيل أي حاجة.":""}`}
+async function aiInit(){
+  if(!aiLib){const appM=await import(`https://www.gstatic.com/firebasejs/${AI_VER}/firebase-app.js`),aiM=await import(`https://www.gstatic.com/firebasejs/${AI_VER}/firebase-ai.js`);
+    const app=appM.getApps().find(a=>a.name==="ai")||appM.initializeApp(FB_CONFIG,"ai");aiLib={aiM,ai:aiM.getAI(app,{backend:new aiM.GoogleAIBackend()})}}
+  const {aiM,ai}=aiLib,model=aiM.getGenerativeModel(ai,{model:AI_MODELS[aiModelIdx],systemInstruction:aiSys(),tools:[{functionDeclarations:aiDecls(aiM.Schema)}]});
+  aiChat=model.startChat();
+}
+function aiAdd(cls,text){const el=document.createElement("div");el.className="ai-m "+cls;el.textContent=text;$("#ai-msgs").appendChild(el);el.scrollIntoView({block:"end"});return el}
+const AI_PM={cash:"نقداً",bank:"تحويل بنكي",mixed:"نقدي + تحويل",credit:"آجل (لم يسدد)"};
+function aiCard(kind,a){
+  const box=document.createElement("div");box.className="ai-card";const date=/^\d{4}-\d{2}-\d{2}$/.test(a.date||"")?a.date:today();let rows=[],save;
+  if(kind==="sale"){const qty=num(a.qty),price=num(a.price),total=r2(qty*price),m=AI_PM[a.method]?a.method:"cash",to=a.to==="owner"?"owner":"manager";
+    let c=0,b=0;if(m==="cash")c=total;else if(m==="bank")b=total;else if(m==="mixed"){c=num(a.cash);b=num(a.bank)}
+    if(!a.buyer||qty<=0||price<=0)return {error:"missing buyer, qty or price"};
+    rows=[["العملية","بيع"],["التاريخ",dShow(date)],["المشتري",a.buyer+(a.isNew?" (اسم جديد)":"")],["الكمية",fmt(qty)+" دجاجة"],["السعر",aed(price)],["الإجمالي",aed(total)],["الدفع",AI_PM[m]+(m==="mixed"?` (نقدي ${fmt(c)} + تحويل ${fmt(b)})`:"")],...(m==="credit"?[]:[["وصلت لـ",TO_NAME[to]]]),...(a.notes?[["ملاحظات",a.notes]]:[])];
+    save=()=>{const tg=to==="owner"?{to:"owner"}:{},pays=[];if(c>0)pays.push(Object.assign({date,amount:r2(c),method:"cash"},tg));if(b>0)pays.push(Object.assign({date,amount:r2(b),method:"bank"},tg));const oc=openCycle();return addDoc("sales",{date,buyer:a.buyer,qty,price,notes:a.notes||"",payments:pays,cycleId:oc?oc.id:null},"تم حفظ البيع")}}
+  if(kind==="death"){const n=num(a.count);if(n<=0)return {error:"missing count"};rows=[["العملية","نافق"],["التاريخ",dShow(date)],["العدد",fmt(n)],...(a.notes?[["ملاحظات",a.notes]]:[])];
+    save=()=>{const oc=openCycle();return addDoc("deaths",{date,count:n,notes:a.notes||"",cycleId:oc?oc.id:null},"تم تسجيل النافق")}}
+  if(kind==="expense"){const t=num(a.total),cat=CATS.includes(a.category)?a.category:"أخرى",m=["cash","bank","credit"].includes(a.method)?a.method:"cash";if(t<=0)return {error:"missing total"};
+    rows=[["العملية","مصروف"],["التاريخ",dShow(date)],["البند",cat],["المبلغ",aed(t)],["الدفع",AI_PM[m]],...(a.supplier?[["المورد",a.supplier]]:[]),...(a.notes?[["ملاحظات",a.notes]]:[])];
+    save=()=>{const oc=openCycle();return addDoc("expenses",{date,category:cat,supplier:a.supplier||"",qty:0,unit:"",unitPrice:0,total:r2(t),method:m,paidDate:m==="credit"?"":date,notes:a.notes||"",receipt:null,cycleId:oc?oc.id:null},"تم حفظ المصروف")}}
+  if(kind==="handover"){const t=num(a.amount),m=a.method==="bank"?"bank":"cash";if(t<=0)return {error:"missing amount"};rows=[["العملية","تسليم نقدية للمالك"],["التاريخ",dShow(date)],["المبلغ",aed(t)],["الطريقة",AI_PM[m]],...(a.notes?[["ملاحظات",a.notes]]:[])];
+    save=()=>addDoc("handovers",{date,amount:r2(t),method:m,notes:a.notes||""},"تم تسجيل التسليم")}
+  box.innerHTML=`<dl>${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl><div class="row-actions"><button class="btn sm" type="button">تأكيد وحفظ</button><button class="btn sm ghost" type="button">إلغاء</button></div>`;
+  const [ok,no]=box.querySelectorAll("button");
+  ok.addEventListener("click",async()=>{ok.disabled=no.disabled=true;const w=save();const r=await Promise.race([w,new Promise(res=>setTimeout(()=>res("pending"),2500))]);box.querySelector(".row-actions").innerHTML=r?'<span class="chip ok">اتحفظ ✓</span>':'<span class="chip no">ما اتحفظش</span>'});
+  no.addEventListener("click",()=>{box.querySelector(".row-actions").innerHTML='<span class="chip">اتلغى</span>'});
+  $("#ai-msgs").appendChild(box);box.scrollIntoView({block:"end"});
+  return {status:"card_shown_waiting_for_user_confirmation"};
+}
+async function aiSend(text){
+  if(aiBusy||!text.trim())return;aiBusy=true;$("#ai-send").disabled=true;$("#ai-chips").innerHTML="";aiAdd("u",text);const wait=aiAdd("b wait","بفكّر...");
+  try{
+    if(!aiChat)await aiInit();
+    let res;for(;;){try{res=await aiChat.sendMessage(text);break}catch(e){const msg=String(e&&e.message||e);if(/not found|404|unsupported|is not supported/i.test(msg)&&aiModelIdx<AI_MODELS.length-1){aiModelIdx++;await aiInit();continue}throw e}}
+    for(let i=0;i<6;i++){const calls=res.response.functionCalls&&res.response.functionCalls();if(!calls||!calls.length)break;
+      const parts=calls.map(c=>{let out;try{out=AI_TOOLS[c.name]?AI_TOOLS[c.name](c.args||{}):{error:"unknown tool"}}catch(err){out={error:String(err&&err.message||err)}}return {functionResponse:{name:c.name,response:{result:out}}}});
+      res=await aiChat.sendMessage(parts)}
+    wait.remove();aiAdd("b",(res.response.text()||"تمام.").replace(/\*\*/g,"").trim());
+  }catch(e){wait.remove();const m=String(e&&e.message||e);
+    aiAdd("b",/api.?key|permission|403|not enabled|has not been used|disabled|AI Logic|firebasevertexai|generativelanguage/i.test(m)?"خدمة الذكاء الاصطناعي لسه مش متفعّلة في مشروع Firebase. لازم المالك يفعّل Firebase AI Logic الأول.":/quota|429|exhausted|rate/i.test(m)?"وصلنا للحد المجاني للأسئلة دلوقتي. استنى دقيقة وجرب تاني.":/network|fetch|Failed to fetch|offline/i.test(m)?"مفيش اتصال بالنت أو الشبكة قافلة الخدمة. جرب تاني.":"حصلت مشكلة: "+m.slice(0,160));
+    if(/api.?key|not enabled|has not been used|disabled/i.test(m))aiLib=null,aiChat=null}
+  aiBusy=false;$("#ai-send").disabled=false;
+}
+function aiChipsShow(){const ch=["حازم معاه كام دلوقتي؟","مين عليه فلوس؟","ملخص الشهر ده",...(canWrite===false?[]:["سجّل بيع"])];$("#ai-chips").innerHTML=ch.map(c=>`<button type="button">${c}</button>`).join("");$$("#ai-chips button").forEach(b=>b.addEventListener("click",()=>{if(b.textContent==="سجّل بيع"){$("#ai-text").value="سجّل بيع ";$("#ai-text").focus();return}aiSend(b.textContent)}))}
+function aiReset(){aiChat=null;$("#ai-msgs").innerHTML="";aiAdd("b",`أهلاً! أنا العزب 👋 اسألني عن المبيعات أو العملاء أو العهدة${canWrite===false?"":"، أو قولّي أسجّلك بيع أو مصروف أو نافق أو تسليم"}.`);aiChipsShow()}
+$("#ai-fab").addEventListener("click",()=>{$("#ai-panel").hidden=false;$("#ai-fab").hidden=true;if(!$("#ai-msgs").children.length)aiReset();setTimeout(()=>$("#ai-text").focus(),50)});
+$("#ai-close").addEventListener("click",()=>{$("#ai-panel").hidden=true;$("#ai-fab").hidden=false});
+$("#ai-new").addEventListener("click",aiReset);
+$("#ai-form").addEventListener("submit",e=>{e.preventDefault();const t=$("#ai-text").value;$("#ai-text").value="";aiSend(t)});
+$("#ai-text").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#ai-form").requestSubmit()}});
+
 function start(){
-  if(started)return;started=true;
+  if(started)return;started=true;$("#ai-fab").hidden=false;
   applyWrite();
   const done={};
   const timer=setTimeout(()=>showStatus(`لسه بنحمّل البيانات من السيرفر (${Object.keys(done).length}/${COLS.length+1})${NOPERSIST?" ·np":""}. لو الرسالة دي فضلت، اقفل التطبيق وافتحه تاني.`),20000);
