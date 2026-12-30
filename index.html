@@ -1362,7 +1362,7 @@ $("#logout").addEventListener("click",()=>auth.signOut());
 
 let started=false;
 /* ---------- «اسأل العزب»: assistant on Firebase AI Logic (Gemini) ---------- */
-const AI_VER="12.19.0",AI_MODELS=["gemini-2.5-flash","gemini-flash-latest","gemini-2.5-flash-lite"];
+const AI_VER="12.19.0",AI_SITE_KEY="6Lfd3lQuAAAAAGnDYlQZekVF1CaGADStv2VJoRXH",AI_MODELS=["gemini-2.5-flash","gemini-flash-latest","gemini-2.5-flash-lite"];
 let aiChat=null,aiModelIdx=0,aiBusy=false,aiLib=null;
 (function(){const img=new Image();img.onload=()=>["#ai-av1","#ai-av2"].forEach(sel=>{const el=$(sel);el.outerHTML=`<img class="ai-av" id="${sel.slice(1)}" src="alazab.jpg?v=1" alt="">`});img.src="alazab.jpg?v=1"})();
 function aiMatch(q){q=String(q||"").trim();const ns=buyerNames();if(!q)return {names:[]};if(ns.includes(q))return {name:q};
@@ -1416,7 +1416,9 @@ function aiSys(){return `إنت «العزب»، مساعد جوه تطبيق «
 - اكتب الأرقام بفواصل الآلاف. ما تستخدمش جداول Markdown ولا نجوم.${canWrite===false?"\n- المستخدم ده مشاهد، فما تعرضش عليه تسجيل أي حاجة.":""}`}
 async function aiInit(){
   if(!aiLib){const appM=await import(`https://www.gstatic.com/firebasejs/${AI_VER}/firebase-app.js`),aiM=await import(`https://www.gstatic.com/firebasejs/${AI_VER}/firebase-ai.js`);
-    const app=appM.getApps().find(a=>a.name==="ai")||appM.initializeApp(FB_CONFIG,"ai");aiLib={aiM,ai:aiM.getAI(app,{backend:new aiM.GoogleAIBackend()})}}
+    let app=appM.getApps().find(a=>a.name==="ai");
+    if(!app){app=appM.initializeApp(FB_CONFIG,"ai");const acM=await import(`https://www.gstatic.com/firebasejs/${AI_VER}/firebase-app-check.js`);acM.initializeAppCheck(app,{provider:new acM.ReCaptchaEnterpriseProvider(AI_SITE_KEY),isTokenAutoRefreshEnabled:true})}
+    aiLib={aiM,ai:aiM.getAI(app,{backend:new aiM.GoogleAIBackend()})}}
   const {aiM,ai}=aiLib,model=aiM.getGenerativeModel(ai,{model:AI_MODELS[aiModelIdx],systemInstruction:aiSys(),tools:[{functionDeclarations:aiDecls(aiM.Schema)}]});
   aiChat=model.startChat();
 }
@@ -1453,7 +1455,7 @@ async function aiSend(text){
       res=await aiChat.sendMessage(parts)}
     wait.remove();aiAdd("b",(res.response.text()||"تمام.").replace(/\*\*/g,"").trim());
   }catch(e){wait.remove();const m=String(e&&e.message||e);
-    aiAdd("b",/api.?key|permission|403|not enabled|has not been used|disabled|AI Logic|firebasevertexai|generativelanguage/i.test(m)?"خدمة الذكاء الاصطناعي لسه مش متفعّلة في مشروع Firebase. لازم المالك يفعّل Firebase AI Logic الأول.":/quota|429|exhausted|rate/i.test(m)?"وصلنا للحد المجاني للأسئلة دلوقتي. استنى دقيقة وجرب تاني.":/network|fetch|Failed to fetch|offline/i.test(m)?"مفيش اتصال بالنت أو الشبكة قافلة الخدمة. جرب تاني.":"حصلت مشكلة: "+m.slice(0,160));
+    aiAdd("b",/app.?check|appCheck|recaptcha/i.test(m)?"التحقق من التطبيق (App Check) ما نجحش. اقفل التطبيق وافتحه تاني وجرب. ("+m.slice(0,120)+")":/api.?key|permission|403|not enabled|has not been used|disabled|AI Logic|firebasevertexai|generativelanguage/i.test(m)?"خدمة الذكاء الاصطناعي مش متاحة دلوقتي ("+m.slice(0,140)+")":/quota|429|exhausted|rate/i.test(m)?"وصلنا للحد المجاني للأسئلة دلوقتي. استنى دقيقة وجرب تاني.":/network|fetch|Failed to fetch|offline/i.test(m)?"مفيش اتصال بالنت أو الشبكة قافلة الخدمة. جرب تاني.":"حصلت مشكلة: "+m.slice(0,160));
     if(/api.?key|not enabled|has not been used|disabled/i.test(m))aiLib=null,aiChat=null}
   aiBusy=false;$("#ai-send").disabled=false;
 }
