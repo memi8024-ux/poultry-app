@@ -95,7 +95,9 @@ input[type=number]{direction:ltr;text-align:right}
 .ai-card{align-self:stretch;border:1px solid var(--accent);border-radius:12px;padding:10px 12px;background:var(--surface);display:flex;flex-direction:column;gap:6px;font-size:.9rem}
 .ai-card dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0}.ai-card dt{color:var(--muted)}.ai-card dd{margin:0;font-weight:600}
 .ai-chips{display:flex;gap:6px;flex-wrap:wrap;padding:0 12px 8px}.ai-chips button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:5px 10px;font:inherit;font-size:.8rem;cursor:pointer}
-.ai-in{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}.ai-in textarea{flex:1;resize:none;min-height:42px;max-height:120px;font:inherit}
+.ai-in{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}.ai-m img{max-width:180px;border-radius:8px;display:block;margin-top:6px}
+.ai-card textarea{width:100%}
+.ai-in textarea{flex:1;resize:none;min-height:42px;max-height:120px;font:inherit}
 @media (max-width:560px){.ai-fab .lbl{display:none}.ai-fab{padding:4px}}
 .story{display:flex;flex-direction:column;gap:6px}
 .story .sumtxt{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;line-height:2}
@@ -193,7 +195,7 @@ a{color:var(--accent)}
   <div class="ai-head"><span class="ai-av" id="ai-av2">ع</span><b>اسأل العزب</b><button class="btn sm ghost" id="ai-sup" type="button" title="كلّم محمد">🛟 دعم</button><button class="btn sm ghost" id="ai-new" type="button">محادثة جديدة</button><button class="btn sm ghost" id="ai-close" type="button" aria-label="تصغير" title="تصغير (المحادثة مش هتتمسح)" style="font-size:1.2rem;line-height:1;min-width:38px">−</button></div>
   <div class="ai-msgs" id="ai-msgs" aria-live="polite"></div>
   <div class="ai-chips" id="ai-chips"></div>
-  <form class="ai-in" id="ai-form"><textarea id="ai-text" rows="1" placeholder="اسأل أو اطلب حاجة..."></textarea><button class="btn" type="submit" id="ai-send">إرسال</button></form>
+  <form class="ai-in" id="ai-form"><label class="btn ghost" for="ai-img" title="صورة ورقة أو فاتورة" style="padding:0 10px;display:grid;place-items:center;cursor:pointer">📷</label><input type="file" id="ai-img" accept="image/*" hidden><textarea id="ai-text" rows="1" placeholder="اسأل أو اطلب حاجة..."></textarea><button class="btn" type="submit" id="ai-send">إرسال</button></form>
 </div>
 <div id="gate" class="gate">
   <div class="gate-card">
@@ -712,7 +714,7 @@ function saleRows(list,empty){
   if(!list.length)return `<div class="list"><div class="empty">${empty}</div></div>`;
   const narrow=window.innerWidth<=720;
   return `<div class="list"><div class="rec head"><span>التاريخ</span><span>المشتري</span><span>الكمية</span><span>السعر</span><span>الإجمالي</span><span>المتبقي</span><span>الحالة</span></div>${list.map(s=>{const c=calc(s);return `<button class="rec" data-kind="sales" data-id="${esc(s.id)}">
-    <span class="c-date num">${dShow(s.date)}</span><span class="buyer">${esc(s.buyer)}${c.own>0?' <span class="chip ok" style="font-size:11px">للمالك</span>':''}</span>
+    <span class="c-date num">${dShow(s.date)}</span><span class="buyer">${esc(s.buyer)}${c.own>0?' <span class="chip ok" style="font-size:11px">للمالك</span>':''}${s.src==="ai"?' <span class="chip" style="font-size:11px">من العزب</span>':''}</span>
     <span class="c-qty num">${fmt(s.qty)}</span><span class="c-price num">${fmt(s.price)}</span>
     <span class="c-line num">${fmt(s.qty)} × ${fmt(s.price)}</span><span class="c-total num">${fmt(c.total)}</span>
     <span class="c-rem num" style="color:${c.rem>0?"var(--bad)":"var(--muted)"}">${c.rem>0?(narrow?"متبقي: ":"")+fmt(c.rem):(narrow?"":"—")}</span>
@@ -1404,7 +1406,18 @@ function aiDecls(S_){const s=S_.string,n=S_.number,o=S_.object,per={from:s({desc
   {name:"open_statement",description:"Open a customer's account statement on screen; set pdf true to also download it as PDF.",parameters:o({properties:Object.assign({name:s(),pdf:S_.boolean()},per),optionalProperties:["pdf","from","to"]})},
   {name:"contact_support",description:"Show the user a card to contact Mohamed (the app owner / technical support) via WhatsApp or an in-app message. Use when the user wants to talk to Mohamed, a human, support, or reports a problem with the app. message: a short summary of their issue in Arabic.",parameters:o({properties:{message:s()},optionalProperties:["message"]})},
   {name:"open_report",description:"Open the farm report for a period on screen; set pdf true to also download it as PDF.",parameters:o({properties:Object.assign({pdf:S_.boolean()},per),optionalProperties:["pdf","from","to"]})}];
+  d.push({name:"find_records",description:"Find existing records with their ids (needed before editing). kind: sale|expense|death|handover. Optional name (customer, sales only), date or from/to.",parameters:o({properties:Object.assign({kind:s(),name:s(),date:s(),limit:n()},per),optionalProperties:["name","date","limit","from","to"]})},
+  {name:"cycles",description:"List production cycles and which one is open."},
+  {name:"cycle_info",description:"Stats of a cycle (open one by default): chicks in, dead, mortality %, sold, remaining birds, revenue, costs by category, profit, cost per bird.",parameters:o({properties:{name:s()},optionalProperties:["name"]})},
+  {name:"insights",description:"Unusual things worth attention: debts older than 30 days, unusual prices, sales and deaths this week vs before, regular customers who stopped buying, manager custody. Use for questions like anything unusual / what should I watch."},
+  {name:"customer_reminder",description:"Show a polite payment-reminder message for a customer with a WhatsApp button. First get the amount with the customer tool, then write a short, very polite, respectful Gulf-friendly Arabic message (no pressure; many customers are family) and pass it as message.",parameters:o({properties:{name:s(),message:s()}})},
+  {name:"open_pdf",description:"Download a PDF: kind debts | custody | cycle | payments_owner | payments_manager | payments_all (collections by who received them, with optional from/to).",parameters:o({properties:Object.assign({kind:s(),name:s()},per),optionalProperties:["name","from","to"]})});
   if(canWrite!==false)d.push(
+  {name:"propose_payment",description:"Prepare a payment from a customer on their unpaid invoices (oldest first) for confirmation. method cash|bank|offset. Use offset to write off / forgive a small amount (not real money). to: manager|owner. Omit amount to settle everything.",parameters:o({properties:{name:s(),amount:n(),method:s(),to:s(),date:s()},optionalProperties:["amount","method","to","date"]})},
+  {name:"propose_edit",description:"Prepare a change to an existing record for confirmation (shows before/after). Get the id with find_records first. kind sale|expense|death|handover. changes may include date, buyer, qty, price, notes (sale); category, total, supplier, method, notes (expense); count (death); amount, method (handover). Payments are not edited here.",parameters:o({properties:{kind:s(),id:s(),changes:o({properties:{date:s(),buyer:s(),qty:n(),price:n(),total:n(),count:n(),amount:n(),category:s(),supplier:s(),method:s(),notes:s()},optionalProperties:["date","buyer","qty","price","total","count","amount","category","supplier","method","notes"]})}})},
+  {name:"propose_cycle_start",description:"Prepare opening a new production cycle for confirmation. chicks count required; optional chick_price, supplier, method cash|bank|credit, name, date.",parameters:o({properties:{name:s(),date:s(),chicks:n(),chick_price:n(),supplier:s(),method:s()},optionalProperties:["name","date","chick_price","supplier","method"]})},
+  {name:"propose_cycle_close",description:"Prepare closing the open cycle for confirmation."},
+  {name:"propose_customer_phone",description:"Save a customer's mobile number (for WhatsApp reminders) after confirmation.",parameters:o({properties:{name:s(),phone:s()}})},
   {name:"propose_sale",description:"Prepare a new sale for the user to confirm on a card. method: cash|bank|mixed|credit. For mixed give cash and bank amounts. to: manager|owner (who received the money, default manager). Nothing is saved until the user presses confirm.",parameters:o({properties:{date:s({description:"YYYY-MM-DD"}),buyer:s(),qty:n(),price:n({description:"price per bird AED"}),method:s(),cash:n(),bank:n(),to:s(),notes:s()},optionalProperties:["date","cash","bank","to","notes"]})},
   {name:"propose_death",description:"Prepare a dead-birds record for confirmation.",parameters:o({properties:{date:s(),count:n(),notes:s()},optionalProperties:["date","notes"]})},
   {name:"propose_expense",description:"Prepare an expense for confirmation. category one of: "+CATS.join(" | ")+". method cash|bank|credit.",parameters:o({properties:{date:s(),category:s(),total:n(),supplier:s(),method:s(),notes:s()},optionalProperties:["date","supplier","method","notes"]})},
@@ -1417,6 +1430,9 @@ function aiSys(){return `إنت «العزب»، مساعد جوه تطبيق «
 - لو الاسم مش واضح أو له أكتر من احتمال، اسأل المستخدم يختار من الأسماء اللي رجعت.
 - التواريخ: «الشهر ده» من أول الشهر لحد النهارده، «الأسبوع ده» آخر 7 أيام، «من البداية» من غير تواريخ.
 - التسجيل: استخدم أدوات propose_* بس. هي بتعرض كارت للمستخدم يأكد عليه، ومفيش حاجة بتتحفظ قبل التأكيد. بعد ما تجهز الكارت قوله «راجع الكارت ودوس تأكيد». لو ناقص معلومة أساسية (الكمية أو السعر أو طريقة الدفع) اسأل عليها الأول.
+- لو بعتلك صورة لورقة مبيعات مكتوبة: اقرا كل سطر وادّي propose_sale منفصلة لكل بيعة (التاريخ، المشتري، الكمية، السعر، طريقة الدفع لو مكتوبة). لو حاجة مش واضحة في الصورة اسأل بدل ما تخمّن. ولو فاتورة مصروف (علف، دوا، صوص...): propose_expense بالمبلغ والبند والمورد.
+- الدفعات على فواتير قديمة: propose_payment. «إسقاط» أو «مسامحة» مبلغ: propose_payment بطريقة offset.
+- التعديل: find_records الأول عشان تجيب الـ id، وبعدين propose_edit.
 - لو المستخدم عايز يكلم محمد أو الدعم الفني أو عنده مشكلة في التطبيق، استخدم contact_support.
 - إنت ما تقدرش تمسح أو تعدّل عمليات قديمة. لو اتطلب منك، قول للمستخدم يعملها من «السجل».
 - اكتب الأرقام بفواصل الآلاف. ما تستخدمش جداول Markdown ولا نجوم.${canWrite===false?"\n- المستخدم ده مشاهد، فما تعرضش عليه تسجيل أي حاجة.":""}`}
@@ -1437,14 +1453,14 @@ function aiCard(kind,a){
     let c=0,b=0;if(m==="cash")c=total;else if(m==="bank")b=total;else if(m==="mixed"){c=num(a.cash);b=num(a.bank)}
     if(!a.buyer||qty<=0||price<=0)return {error:"missing buyer, qty or price"};
     rows=[["العملية","بيع"],["التاريخ",dShow(date)],["المشتري",a.buyer+(a.isNew?" (اسم جديد)":"")],["الكمية",fmt(qty)+" دجاجة"],["السعر",aed(price)],["الإجمالي",aed(total)],["الدفع",AI_PM[m]+(m==="mixed"?` (نقدي ${fmt(c)} + تحويل ${fmt(b)})`:"")],...(m==="credit"?[]:[["وصلت لـ",TO_NAME[to]]]),...(a.notes?[["ملاحظات",a.notes]]:[])];
-    save=()=>{const tg=to==="owner"?{to:"owner"}:{},pays=[];if(c>0)pays.push(Object.assign({date,amount:r2(c),method:"cash"},tg));if(b>0)pays.push(Object.assign({date,amount:r2(b),method:"bank"},tg));const oc=openCycle();return addDoc("sales",{date,buyer:a.buyer,qty,price,notes:a.notes||"",payments:pays,cycleId:oc?oc.id:null},"تم حفظ البيع")}}
+    save=()=>{const tg=to==="owner"?{to:"owner"}:{},pays=[];if(c>0)pays.push(Object.assign({date,amount:r2(c),method:"cash"},tg));if(b>0)pays.push(Object.assign({date,amount:r2(b),method:"bank"},tg));const oc=openCycle();return addDoc("sales",{src:"ai",date,buyer:a.buyer,qty,price,notes:a.notes||"",payments:pays,cycleId:oc?oc.id:null},"تم حفظ البيع")}}
   if(kind==="death"){const n=num(a.count);if(n<=0)return {error:"missing count"};rows=[["العملية","نافق"],["التاريخ",dShow(date)],["العدد",fmt(n)],...(a.notes?[["ملاحظات",a.notes]]:[])];
-    save=()=>{const oc=openCycle();return addDoc("deaths",{date,count:n,notes:a.notes||"",cycleId:oc?oc.id:null},"تم تسجيل النافق")}}
+    save=()=>{const oc=openCycle();return addDoc("deaths",{src:"ai",date,count:n,notes:a.notes||"",cycleId:oc?oc.id:null},"تم تسجيل النافق")}}
   if(kind==="expense"){const t=num(a.total),cat=CATS.includes(a.category)?a.category:"أخرى",m=["cash","bank","credit"].includes(a.method)?a.method:"cash";if(t<=0)return {error:"missing total"};
     rows=[["العملية","مصروف"],["التاريخ",dShow(date)],["البند",cat],["المبلغ",aed(t)],["الدفع",AI_PM[m]],...(a.supplier?[["المورد",a.supplier]]:[]),...(a.notes?[["ملاحظات",a.notes]]:[])];
-    save=()=>{const oc=openCycle();return addDoc("expenses",{date,category:cat,supplier:a.supplier||"",qty:0,unit:"",unitPrice:0,total:r2(t),method:m,paidDate:m==="credit"?"":date,notes:a.notes||"",receipt:null,cycleId:oc?oc.id:null},"تم حفظ المصروف")}}
+    save=()=>{const oc=openCycle();return addDoc("expenses",{src:"ai",date,category:cat,supplier:a.supplier||"",qty:0,unit:"",unitPrice:0,total:r2(t),method:m,paidDate:m==="credit"?"":date,notes:a.notes||"",receipt:null,cycleId:oc?oc.id:null},"تم حفظ المصروف")}}
   if(kind==="handover"){const t=num(a.amount),m=a.method==="bank"?"bank":"cash";if(t<=0)return {error:"missing amount"};rows=[["العملية","تسليم نقدية للمالك"],["التاريخ",dShow(date)],["المبلغ",aed(t)],["الطريقة",AI_PM[m]],...(a.notes?[["ملاحظات",a.notes]]:[])];
-    save=()=>addDoc("handovers",{date,amount:r2(t),method:m,notes:a.notes||""},"تم تسجيل التسليم")}
+    save=()=>addDoc("handovers",{src:"ai",date,amount:r2(t),method:m,notes:a.notes||""},"تم تسجيل التسليم")}
   box.innerHTML=`<dl>${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl><div class="row-actions"><button class="btn sm" type="button">تأكيد وحفظ</button><button class="btn sm ghost" type="button">إلغاء</button></div>`;
   const [ok,no]=box.querySelectorAll("button");
   ok.addEventListener("click",async()=>{ok.disabled=no.disabled=true;const w=save();const r=await Promise.race([w,new Promise(res=>setTimeout(()=>res("pending"),2500))]);box.querySelector(".row-actions").innerHTML=r?'<span class="chip ok">اتحفظ ✓</span>':'<span class="chip no">ما اتحفظش</span>'});
@@ -1452,16 +1468,85 @@ function aiCard(kind,a){
   $("#ai-msgs").appendChild(box);box.scrollIntoView({block:"end"});
   return {status:"card_shown_waiting_for_user_confirmation"};
 }
-async function aiSend(text){
-  if(aiBusy||!text.trim())return;aiBusy=true;$("#ai-send").disabled=true;$("#ai-chips").innerHTML="";aiAdd("u",text);const wait=aiAdd("b wait","بفكّر...");
+function aiBox(title,rowsHTML,save,okLabel){
+  const box=document.createElement("div");box.className="ai-card";
+  box.innerHTML=`<b>${esc(title)}</b>${rowsHTML}<div class="row-actions"><button class="btn sm" type="button">${okLabel||"تأكيد وحفظ"}</button><button class="btn sm ghost" type="button">إلغاء</button></div>`;
+  const [ok,no]=box.querySelectorAll(".row-actions button");
+  ok.addEventListener("click",async()=>{ok.disabled=no.disabled=true;let r;try{r=await Promise.race([save(),new Promise(res=>setTimeout(()=>res("pending"),3000))])}catch(e){r=false}
+    box.querySelector(".row-actions").innerHTML=r?'<span class="chip ok">اتحفظ ✓</span>':'<span class="chip no">ما اتحفظش</span>'});
+  no.addEventListener("click",()=>{box.querySelector(".row-actions").innerHTML='<span class="chip">اتلغى</span>'});
+  $("#ai-msgs").appendChild(box);box.scrollIntoView({block:"end"});return box}
+const aiDL=rows=>`<dl>${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+const aiDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||"")?d:today();
+const AI_COL={sale:"sales",expense:"expenses",death:"deaths",handover:"handovers"};
+const AI_FIELDS={sale:{date:"التاريخ",buyer:"المشتري",qty:"الكمية",price:"السعر",notes:"ملاحظات"},expense:{date:"التاريخ",category:"البند",total:"المبلغ",supplier:"المورد",method:"الدفع",notes:"ملاحظات"},death:{date:"التاريخ",count:"العدد",notes:"ملاحظات"},handover:{date:"التاريخ",amount:"المبلغ",method:"الطريقة",notes:"ملاحظات"}};
+function aiPhone(p){let d=String(p||"").replace(/[^0-9]/g,"");if(d.startsWith("00"))d=d.slice(2);if(d.startsWith("05")&&d.length===10)d="971"+d.slice(1);else if(d.startsWith("5")&&d.length===9)d="971"+d;return d}
+Object.assign(AI_TOOLS,{
+  find_records(a){const k=AI_COL[a.kind];if(!k)return {error:"kind must be sale|expense|death|handover"};let m=null;if(a.name&&a.kind==="sale"){m=aiMatch(a.name);if(!m.name)return {error:"name_not_found_or_ambiguous",candidates:m.names}}
+    const from=a.from||a.date||"0000-01-01",to=a.to||a.date||today();
+    const L=byDate(S[k]).reverse().filter(x=>x.date>=from&&x.date<=to&&(!m||String(x.buyer).trim()===m.name)).slice(0,Math.min(a.limit||15,40));
+    return {records:L.map(x=>{const o={id:x.id,date:x.date};Object.keys(AI_FIELDS[a.kind]).forEach(f=>{if(x[f]!==undefined&&x[f]!=="")o[f]=x[f]});if(a.kind==="sale"){const c=calc(x);o.total=c.total;o.paid=c.paid;o.remaining=c.rem}return o})}},
+  propose_edit(a){const k=AI_COL[a.kind];if(!k)return {error:"bad kind"};const rec=S[k].find(x=>x.id===a.id);if(!rec)return {error:"record id not found, use find_records first"};
+    if(k==="sales"&&isLocked(rec))return {error:"this sale belongs to a closed cycle and is locked"};
+    const ch=a.changes||{},patch={},rows=[];
+    Object.entries(ch).forEach(([f,v])=>{if(!AI_FIELDS[a.kind][f])return;if(["qty","price","total","count","amount"].includes(f))v=num(v);if(f==="date")v=aiDate(v);if(f==="buyer"){const m=aiMatch(v);v=m.name||String(v).trim()}
+      if(f==="category"&&!CATS.includes(v))v="أخرى";if(String(rec[f]??"")===String(v))return;patch[f]=v;rows.push([AI_FIELDS[a.kind][f],`${rec[f]??"—"} ← ${v}`])});
+    if(!rows.length)return {error:"no actual changes"};
+    if(k==="sales"){const n=Object.assign({},rec,patch),c=calc(n);rows.push(["الإجمالي بعد التعديل",aed(c.total)]);if(c.paid>c.total+0.004)rows.push(["⚠️ تنبيه","المدفوع أكبر من الإجمالي الجديد"])}
+    aiBox(`تعديل ${({sale:"بيع",expense:"مصروف",death:"نافق",handover:"تسليم"})[a.kind]} يوم ${dShow(rec.date)}${rec.buyer?" – "+rec.buyer:""}`,aiDL(rows),()=>updDoc(k,rec.id,Object.assign({editedVia:"ai"},patch),"تم التعديل"));
+    return {status:"card_shown_waiting_for_user_confirmation"}},
+  propose_payment(a){const m=aiMatch(a.name);if(!m.name)return {error:"name_not_found_or_ambiguous",candidates:m.names};const amt=num(a.amount);
+    const P=bulkPlan(m.name,amt>0?amt:bulkPlan(m.name,0).total);if(!P.plan.length)return {error:"this customer owes nothing"};
+    const meth=["cash","bank","offset"].includes(a.method)?a.method:"cash",to=a.to==="owner"&&meth!=="offset"?"owner":"manager",date=aiDate(a.date);
+    const rows=[["العميل",m.name],["التاريخ",dShow(date)],["المبلغ",aed(r2(sum(P.plan,x=>x.a)))],["الطريقة",meth==="offset"?"مقاصة / إسقاط (مش فلوس)":AI_PM[meth]],...(meth==="offset"?[]:[["وصلت لـ",TO_NAME[to]]]),["الفواتير",P.plan.map(x=>dShow(x.s.date)+": "+fmt(x.a)).join("، ")]];
+    if(P.left>0.004)rows.push(["⚠️ تنبيه",`المبلغ أكبر من المتبقي بـ ${fmt(P.left)}، والزيادة مش هتتسجل`]);
+    aiBox(meth==="offset"?"إسقاط مبلغ":"تسجيل دفعة",aiDL(rows),async()=>{const b=db.batch(),tg=to==="owner"?{to:"owner"}:{};P.plan.forEach(x=>b.update(db.collection("sales").doc(x.s.id),{payments:[...(x.s.payments||[]),Object.assign({date,amount:x.a,method:meth,src:"ai"},tg)]}));await b.commit();return true});
+    return {status:"card_shown_waiting_for_user_confirmation",invoices:P.plan.length,total_owed_before:P.total}},
+  cycles(){return {open:openCycle()?openCycle().name:null,cycles:byDate(S.cycles.map(c=>Object.assign({date:c.startDate},c))).reverse().map(c=>({name:c.name,start:c.startDate,status:c.status,chicks:c.chicks,end:c.endDate||null}))}},
+  cycle_info(a){const c=a&&a.name?S.cycles.find(x=>x.name.includes(a.name)):openCycle()||byDate(S.cycles.map(c=>Object.assign({date:c.startDate},c))).pop();if(!c)return {error:"no cycles recorded yet"};const st=cycleStats(c);
+    return {name:c.name,status:c.status,start:c.startDate,chicks_in:st.inB,dead:st.dead,mortality_pct:r2(st.mort),sold:st.sold,remaining_in_farm:st.remain,revenue_aed:r2(st.revenue),collected_aed:r2(st.collected),receivable_aed:r2(st.receivable),costs_aed:r2(st.cost),costs_by_category:st.byCat,profit_aed:r2(st.profit),cost_per_sold_bird:r2(st.costPerSold),avg_price:r2(st.avgPrice)}},
+  propose_cycle_start(a){if(openCycle())return {error:"there is an open cycle already: "+openCycle().name+". It must be closed first."};const chicks=num(a.chicks),date=aiDate(a.date),name=String(a.name||"").trim()||("دورة "+dShow(date));if(chicks<=0)return {error:"missing chicks count"};
+    const price=num(a.chick_price),m=["cash","bank","credit"].includes(a.method)?a.method:"cash";
+    aiBox("فتح دورة جديدة",aiDL([["الاسم",name],["تاريخ الدخول",dShow(date)],["عدد الصوص",fmt(chicks)],...(price>0?[["سعر الصوصة",aed(price)],["تكلفة الصوص",aed(r2(chicks*price))],["الدفع",AI_PM[m]]]:[]),...(a.supplier?[["المورد",a.supplier]]:[])]),async()=>{
+      const ref=await addDoc("cycles",{src:"ai",name,startDate:date,chicks,status:"open"},null);if(!ref)return false;
+      if(price>0)await addDoc("expenses",{src:"ai",date,category:"صوص",supplier:a.supplier||"",qty:chicks,unit:"صوصة",unitPrice:price,total:r2(chicks*price),method:m,paidDate:m==="credit"?"":date,notes:"",receipt:null,cycleId:ref.id},null);toast("تم فتح الدورة");return true});
+    return {status:"card_shown_waiting_for_user_confirmation"}},
+  propose_cycle_close(){const c=openCycle();if(!c)return {error:"no open cycle"};const st=cycleStats(c);
+    aiBox("قفل الدورة",aiDL([["الدورة",c.name],["من",dShow(c.startDate)],["صوص",fmt(st.inB)],["اتباع",fmt(st.sold)],["نافق",fmt(st.dead)],["باقي",fmt(st.remain)],["الربح",aed(r2(st.profit))]])+'<span class="sub">بعد القفل، عمليات الدورة دي مش هتتعدل.</span>',()=>updDoc("cycles",c.id,{status:"closed",endDate:today()},"تم قفل الدورة"));
+    return {status:"card_shown_waiting_for_user_confirmation"}},
+  propose_customer_phone(a){const m=aiMatch(a.name);if(!m.name)return {error:"name_not_found_or_ambiguous",candidates:m.names};const ph=aiPhone(a.phone);if(ph.length<9)return {error:"phone looks invalid"};
+    aiBox("حفظ رقم عميل",aiDL([["العميل",m.name],["الرقم","+"+ph]]),async()=>{await saveSettings({phones:Object.assign({},settings.phones||{},{[m.name]:ph})},"تم حفظ الرقم");return true});return {status:"card_shown_waiting_for_user_confirmation"}},
+  customer_reminder(a){const m=aiMatch(a.name);if(!m.name)return {error:"name_not_found_or_ambiguous",candidates:m.names};const ph=(settings.phones||{})[m.name]||"";
+    const box=document.createElement("div");box.className="ai-card";box.innerHTML=`<b>رسالة تذكير: ${esc(m.name)}</b><textarea rows="5">${esc(a.message||"")}</textarea><a class="btn sm" target="_blank" rel="noopener" style="text-align:center;text-decoration:none">💬 افتح في واتساب${ph?"":" (اختار جهة الاتصال)"}</a>${ph?"":'<span class="sub">مفيش رقم متسجل للعميل ده. تقدر تقولي «رقم '+esc(m.name)+' هو ...» وأحفظه.</span>'}`;
+    const ta=box.querySelector("textarea"),ln=box.querySelector("a"),upd=()=>ln.href="https://wa.me/"+ph+"?text="+encodeURIComponent(ta.value);ta.addEventListener("input",upd);upd();
+    $("#ai-msgs").appendChild(box);box.scrollIntoView({block:"end"});return {status:"reminder_card_shown",has_phone:!!ph}},
+  insights(){const t=today(),D=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);
+    const old={};S.sales.forEach(x=>{const r=calc(x).rem;if(r>0.004&&x.date<D(30)){const b=String(x.buyer).trim();old[b]=old[b]||{owed:0,oldest:x.date};old[b].owed=r2(old[b].owed+r);if(x.date<old[b].oldest)old[b].oldest=x.date}});
+    const rec=S.sales.filter(x=>x.date>=D(90)).map(x=>num(x.price)).filter(Boolean).sort((a,b)=>a-b),med=rec.length?rec[Math.floor(rec.length/2)]:0;
+    const odd=S.sales.filter(x=>x.date>=D(30)&&med&&(num(x.price)<med*0.85||num(x.price)>med*1.2)).map(x=>({date:x.date,buyer:x.buyer,price:x.price,qty:x.qty}));
+    const sumR=(arr,f,a,b)=>sum(arr.filter(x=>x.date>=a&&x.date<=b),f);
+    const w1=sumR(S.sales,x=>x.qty,D(6),t),w0=sumR(S.sales,x=>x.qty,D(13),D(7)),d1=sumR(S.deaths,x=>x.count,D(6),t),d8=sumR(S.deaths,x=>x.count,D(62),D(7))/8;
+    const last={};S.sales.forEach(x=>{const b=String(x.buyer).trim();if(!last[b]||x.date>last[b].d)last[b]={d:x.date,q:0};});S.sales.forEach(x=>{last[String(x.buyer).trim()].q+=num(x.qty)});
+    const quiet=Object.entries(last).filter(([b,v])=>v.d<D(45)).sort((a,b)=>b[1].q-a[1].q).slice(0,5).map(([b,v])=>({name:b,last_purchase:v.d,total_birds:v.q}));
+    return {old_debts_over_30_days:Object.entries(old).map(([name,v])=>Object.assign({name},v)).sort((a,b)=>b.owed-a.owed),median_price_90_days:med,unusual_prices_last_30_days:odd,birds_sold_last_7_days:w1,birds_sold_previous_7_days:w0,dead_last_7_days:d1,avg_weekly_dead_prev_8_weeks:r2(d8),regular_customers_quiet_45_days:quiet,manager_custody_now:r2(storyData(reportData()).custNow)}},
+  open_pdf(a){const k=a.kind;if(k==="debts"){pdfFrom(debtsHTML(),`كشف-المديونيات-${today()}.pdf`);return {done:true}}
+    if(k==="custody"){pdfFrom(custodyHTML(),`كشف-العهدة-${today()}.pdf`);return {done:true}}
+    if(k==="cycle"){const c=a.name?S.cycles.find(x=>x.name.includes(a.name)):openCycle();if(!c)return {error:"cycle not found"};pdfFrom(cycleHTML(c),safeName("تقرير-"+c.name+".pdf"));return {done:true}}
+    const map={payments_owner:"owner",payments_manager:"manager",payments_all:"all"};if(!map[k])return {error:"unknown kind"};
+    $("#r-buyer").value="";$("#r-recv").value=map[k];$("#r-from").value=a.from||"0000-01-01";$("#r-to").value=a.to||today();setTab("report");renderReport();$("#r-pdf").click();return {done:true}}
+});
+
+async function aiSend(text,img){
+  if(aiBusy||(!text.trim()&&!img))return;aiBusy=true;$("#ai-send").disabled=true;$("#ai-chips").innerHTML="";const ub=aiAdd("u",text||"📷 صورة");if(img){const im=document.createElement("img");im.src="data:image/jpeg;base64,"+img;ub.appendChild(im)}const wait=aiAdd("b wait","بفكّر...");
   try{
     if(!aiChat)await aiTimeout(aiInit(),30000,"load");
     const send=async msg=>{let busy=0;for(;;){try{return await aiTimeout(aiChat.sendMessage(msg),40000)}catch(e){const m=String(e&&e.message||e);
         const quota=/429|RESOURCE_EXHAUSTED|quota/i.test(m),gone=/404|not found|unsupported|is not supported/i.test(m),busyErr=/503|overloaded|unavailable|\b500\b|internal/i.test(m);
-        if((quota||gone)&&aiModelIdx<AI_MODELS.length-1){aiModelIdx++;try{localStorage.setItem("aiModel",JSON.stringify({i:aiModelIdx,d:today()}))}catch(_){}await aiInit();if(typeof msg!=="string")return await aiTimeout(aiChat.sendMessage(text),40000);continue}
+        if((quota||gone)&&aiModelIdx<AI_MODELS.length-1){aiModelIdx++;try{localStorage.setItem("aiModel",JSON.stringify({i:aiModelIdx,d:today()}))}catch(_){}await aiInit();if(msg!==firstMsg)return await aiTimeout(aiChat.sendMessage(firstMsg),40000);continue}
         if(busyErr&&busy<2){busy++;await new Promise(r=>setTimeout(r,2000*busy));continue}
         throw e}}};
-    let res=await send(text);
+    const firstMsg=img?[{text:text||"اقرا الصورة دي وسجّل اللي فيها"},{inlineData:{mimeType:"image/jpeg",data:img}}]:text;
+    let res=await send(firstMsg);
     for(let i=0;i<6;i++){const calls=res.response.functionCalls&&res.response.functionCalls();if(!calls||!calls.length)break;
       const parts=calls.map(c=>{let out;try{out=AI_TOOLS[c.name]?AI_TOOLS[c.name](c.args||{}):{error:"unknown tool"}}catch(err){out={error:String(err&&err.message||err)}}return {functionResponse:{name:c.name,response:{result:out}}}});
       res=await send(parts)}
@@ -1482,6 +1567,9 @@ let aiNewT=null;$("#ai-new").addEventListener("click",()=>{const b=$("#ai-new");
   if(b.dataset.sure){clearTimeout(aiNewT);delete b.dataset.sure;b.textContent="محادثة جديدة";b.classList.remove("danger");aiReset();return}
   b.dataset.sure="1";b.textContent="متأكد؟ دوس تاني";aiNewT=setTimeout(()=>{delete b.dataset.sure;b.textContent="محادثة جديدة"},4000)});
 $("#ai-form").addEventListener("submit",e=>{e.preventDefault();const t=$("#ai-text").value;$("#ai-text").value="";aiSend(t)});
+$("#ai-img").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{const bmp=await createImageBitmap(f),sc=Math.min(1,1600/Math.max(bmp.width,bmp.height)),cv=document.createElement("canvas");cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);
+    const b64=cv.toDataURL("image/jpeg",0.8).split(",")[1];const t=$("#ai-text").value;$("#ai-text").value="";aiSend(t,b64)}catch(err){toast("ما قدرتش أقرا الصورة")}});
 $("#ai-text").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("#ai-form").requestSubmit()}});
 
 /* ---------- support: WhatsApp + in-app messages ---------- */
